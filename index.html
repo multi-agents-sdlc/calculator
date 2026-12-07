@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="pt-PT">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Calculadora com histórico</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="app">
+      <h1 class="app__title">Calculadora</h1>
+
+      <div class="layout">
+        <section class="calculator" aria-labelledby="calculator-title">
+          <h2 class="sr-only" id="calculator-title">Introduzir cálculo</h2>
+
+          <div class="display">
+            <p class="display__expression" id="display-expression"></p>
+            <output class="display__value" id="display-value" aria-live="polite" aria-atomic="true">0</output>
+            <p class="display__error" id="display-error" role="alert"></p>
+          </div>
+
+          <div class="keypad" id="keypad" role="group" aria-label="Teclado da calculadora">
+            <button type="button" class="key key--function" data-token="(" aria-label="Abrir parêntese">(</button>
+            <button type="button" class="key key--function" data-token=")" aria-label="Fechar parêntese">)</button>
+            <button type="button" class="key key--function" data-action="backspace" aria-label="Apagar último símbolo">⌫</button>
+            <button type="button" class="key key--function" data-action="clear" aria-label="Limpar expressão">C</button>
+
+            <button type="button" class="key" data-token="7">7</button>
+            <button type="button" class="key" data-token="8">8</button>
+            <button type="button" class="key" data-token="9">9</button>
+            <button type="button" class="key key--operator" data-token="÷" aria-label="Dividir">÷</button>
+
+            <button type="button" class="key" data-token="4">4</button>
+            <button type="button" class="key" data-token="5">5</button>
+            <button type="button" class="key" data-token="6">6</button>
+            <button type="button" class="key key--operator" data-token="×" aria-label="Multiplicar">×</button>
+
+            <button type="button" class="key" data-token="1">1</button>
+            <button type="button" class="key" data-token="2">2</button>
+            <button type="button" class="key" data-token="3">3</button>
+            <button type="button" class="key key--operator" data-token="-" aria-label="Subtrair">−</button>
+
+            <button type="button" class="key" data-token="0">0</button>
+            <button type="button" class="key" data-token="." aria-label="Separador decimal">.</button>
+            <button type="button" class="key key--equals" data-action="equals" aria-label="Calcular">=</button>
+            <button type="button" class="key key--operator" data-token="+" aria-label="Somar">+</button>
+          </div>
+
+          <p class="calculator__hint">
+            Também podes usar o teclado: números, <kbd>+</kbd> <kbd>-</kbd> <kbd>*</kbd> <kbd>/</kbd> <kbd>(</kbd>
+            <kbd>)</kbd>, <kbd>Enter</kbd> para calcular, <kbd>Esc</kbd> para limpar.
+          </p>
+        </section>
+
+        <section class="history" aria-labelledby="history-title">
+          <div class="history__header">
+            <h2 class="history__title" id="history-title">Histórico</h2>
+            <button type="button" class="history__clear" id="history-clear" disabled>Limpar histórico</button>
+          </div>
+
+          <p class="history__status" id="history-status" role="status" aria-live="polite"></p>
+          <p class="history__empty" id="history-empty">Ainda não há cálculos guardados.</p>
+
+          <ul class="history__list" id="history-list" aria-labelledby="history-title"></ul>
+        </section>
+      </div>
+    </main>
+
+    <script type="module" src="src/app.js"></script>
+  </body>
+</html>

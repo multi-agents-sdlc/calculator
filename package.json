@@ -1,0 +1,14 @@
+{
+  "name": "calculator",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Calculadora com histórico de cálculos persistido no navegador",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/",
+    "test:watch": "node --test --watch tests/"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
