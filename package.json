@@ -1,0 +1,15 @@
+{
+  "name": "task-manager",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Página de gerenciamento de tarefas (listar, criar, editar e excluir) com persistência local.",
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "test": "node --test tests/",
+    "check": "node --check src/app.js && node --check src/domain/task.js && node --check src/domain/taskService.js && node --check src/data/localStorageTaskRepository.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
