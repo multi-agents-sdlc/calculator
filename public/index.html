@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Gerenciador de Tarefas</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#conteudo">Ir para o conteúdo principal</a>
+
+  <header class="app-header">
+    <h1>Gerenciador de Tarefas</h1>
+    <p class="app-header__subtitle">Organize as tarefas de cada projeto num só lugar.</p>
+  </header>
+
+  <main id="conteudo">
+    <p id="feedback" class="feedback" role="status" aria-live="polite"></p>
+
+    <section class="panel" aria-labelledby="list-heading">
+      <div class="panel__header">
+        <h2 id="list-heading">Tarefas</h2>
+        <span id="task-count" class="badge">0 tarefas</span>
+        <button id="create-task" type="button" class="button button--primary">Adicionar tarefa</button>
+      </div>
+
+      <div class="list-status">
+        <p id="list-status" role="status" aria-live="polite"></p>
+        <button id="list-retry" type="button" class="button button--ghost" hidden>Tentar novamente</button>
+      </div>
+
+      <ul id="task-list" class="task-list"></ul>
+
+      <div id="task-empty" class="empty-state" hidden>
+        <p><strong>Nenhuma tarefa cadastrada ainda.</strong></p>
+        <p>Use o botão “Adicionar tarefa” para criar a primeira.</p>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="details-dialog" class="dialog" aria-labelledby="details-title">
+    <h2 id="details-title" class="dialog__title">Detalhes da tarefa</h2>
+    <dl id="details-body" class="details"></dl>
+    <div class="dialog__actions">
+      <button id="details-edit" type="button" class="button">Editar</button>
+      <button id="details-delete" type="button" class="button button--danger">Excluir</button>
+      <button id="details-close" type="button" class="button button--ghost">Fechar</button>
+    </div>
+  </dialog>
+
+  <dialog id="task-dialog" class="dialog" aria-labelledby="task-dialog-title">
+    <form id="task-form" novalidate>
+      <h2 id="task-dialog-title" class="dialog__title">Nova tarefa</h2>
+
+      <p id="form-error" class="form-error" role="alert" hidden></p>
+
+      <div class="field">
+        <label for="task-title">Título <span class="required" aria-hidden="true">*</span></label>
+        <input
+          id="task-title"
+          name="title"
+          type="text"
+          maxlength="120"
+          required
+          autocomplete="off"
+          aria-describedby="task-title-error"
+        />
+        <p class="field__error" id="task-title-error"></p>
+      </div>
+
+      <div class="field">
+        <label for="task-description">Descrição</label>
+        <textarea
+          id="task-description"
+          name="description"
+          rows="3"
+          maxlength="2000"
+          aria-describedby="task-description-error"
+        ></textarea>
+        <p class="field__error" id="task-description-error"></p>
+      </div>
+
+      <div class="field-group">
+        <div class="field">
+          <label for="task-status">Estado</label>
+          <select id="task-status" name="status" aria-describedby="task-status-error">
+            <option value="pending">Pendente</option>
+            <option value="in_progress">Em andamento</option>
+            <option value="done">Concluída</option>
+          </select>
+          <p class="field__error" id="task-status-error"></p>
+        </div>
+
+        <div class="field">
+          <label for="task-priority">Prioridade</label>
+          <select id="task-priority" name="priority" aria-describedby="task-priority-error">
+            <option value="low">Baixa</option>
+            <option value="medium">Média</option>
+            <option value="high">Alta</option>
+          </select>
+          <p class="field__error" id="task-priority-error"></p>
+        </div>
+      </div>
+
+      <div class="field-group">
+        <div class="field">
+          <label for="task-projectId">Projeto</label>
+          <input
+            id="task-projectId"
+            name="projectId"
+            type="text"
+            maxlength="80"
+            autocomplete="off"
+            aria-describedby="task-projectId-error"
+          />
+          <p class="field__error" id="task-projectId-error"></p>
+        </div>
+
+        <div class="field">
+          <label for="task-dueDate">Prazo</label>
+          <input
+            id="task-dueDate"
+            name="dueDate"
+            type="date"
+            aria-describedby="task-dueDate-error"
+          />
+          <p class="field__error" id="task-dueDate-error"></p>
+        </div>
+      </div>
+
+      <p class="field__hint">Campos marcados com <span aria-hidden="true">*</span> são obrigatórios.</p>
+
+      <div class="dialog__actions">
+        <button id="task-cancel" type="button" class="button button--ghost">Cancelar</button>
+        <button id="task-submit" type="submit" class="button button--primary">Criar tarefa</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="confirm-dialog" class="dialog" aria-labelledby="confirm-title" aria-describedby="confirm-message">
+    <h2 id="confirm-title" class="dialog__title">Excluir tarefa</h2>
+    <p id="confirm-message"></p>
+    <p id="confirm-error" class="form-error" role="alert" hidden></p>
+    <div class="dialog__actions">
+      <button id="confirm-cancel" type="button" class="button button--ghost">Cancelar</button>
+      <button id="confirm-delete" type="button" class="button button--danger">Excluir tarefa</button>
+    </div>
+  </dialog>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

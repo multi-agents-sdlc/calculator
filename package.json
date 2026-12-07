@@ -1,0 +1,14 @@
+{
+  "name": "task-manager",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Gerenciador de tarefas: API REST em Node.js e pagina HTML para listar, criar, editar e excluir tarefas.",
+  "scripts": {
+    "start": "node src/main.js",
+    "test": "node --test tests/"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
