@@ -1,0 +1,18 @@
+{
+  "name": "calculator",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Calculadora de terminal com sessão interativa e histórico de cálculos.",
+  "type": "module",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc --project tsconfig.json",
+    "start": "tsc --project tsconfig.json && node dist/index.js",
+    "typecheck": "tsc --noEmit --project tsconfig.json",
+    "test": "tsc --project tsconfig.json && node --test dist/tests/"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.30",
+    "typescript": "^5.4.5"
+  }
+}
