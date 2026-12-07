@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Calculadora com histórico</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="app">
+      <h1>Calculadora</h1>
+
+      <form id="calculator-form" class="calculator" novalidate>
+        <label class="field" for="expression">Expressão</label>
+        <p class="field__hint" id="expression-hint">
+          Usa números, + − × ÷ e parêntesis. Exemplo: (2 + 3) * 4
+        </p>
+        <input
+          id="expression"
+          name="expression"
+          type="text"
+          inputmode="text"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          aria-describedby="expression-hint expression-error"
+          required
+        />
+
+        <p id="expression-error" class="field__error" role="alert" hidden></p>
+
+        <button type="submit" class="button button--primary">Calcular</button>
+
+        <output id="result" class="result" for="expression"></output>
+      </form>
+
+      <p id="status" class="status" role="status" aria-live="polite"></p>
+
+      <button
+        id="history-toggle"
+        type="button"
+        class="button"
+        aria-controls="history"
+        aria-expanded="false"
+      >
+        Ver histórico
+      </button>
+
+      <section id="history" class="history" aria-labelledby="history-title" hidden>
+        <header class="history__header">
+          <h2 id="history-title">Histórico de cálculos</h2>
+          <p class="history__count" aria-live="polite">
+            <span id="history-count">0</span> cálculos guardados
+          </p>
+        </header>
+        <div id="history-list" class="history__list"></div>
+        <button id="history-clear" type="button" class="button button--ghost">
+          Limpar histórico
+        </button>
+      </section>
+    </main>
+
+    <script type="module" src="src/app.js"></script>
+  </body>
+</html>

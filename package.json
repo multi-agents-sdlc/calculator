@@ -1,0 +1,15 @@
+{
+  "name": "calculator",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Calculadora com histórico de cálculos",
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "test": "node --test",
+    "typecheck": "node scripts/check.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
