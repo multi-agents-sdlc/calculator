@@ -1,0 +1,16 @@
+{
+  "name": "task-manager",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Página e API de gerenciamento de tarefas por projeto",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test test/",
+    "typecheck": "node --check src/index.js && node --check src/domain/task.js && node --check src/application/taskService.js && node --check src/repository/jsonTaskRepository.js && node --check src/http/server.js && node --check public/app.js && node --check public/task-view.js",
+    "lint": "npm run typecheck"
+  }
+}
