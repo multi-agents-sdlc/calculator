@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="pt">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Calculadora com histórico</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="page-header">
+      <h1>Calculadora</h1>
+      <p class="page-subtitle">Cada cálculo fica guardado no teu histórico.</p>
+    </header>
+
+    <main class="layout">
+      <section class="card" aria-labelledby="calculator-title">
+        <h2 id="calculator-title">Novo cálculo</h2>
+
+        <form id="calculator-form" novalidate>
+          <div class="field">
+            <label for="expression">Expressão</label>
+            <input
+              id="expression"
+              name="expression"
+              type="text"
+              inputmode="text"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="ex.: (12 + 8) * 3"
+              maxlength="120"
+              required
+              aria-describedby="expression-help"
+            />
+            <p id="expression-help" class="help">Aceita números, parênteses e os operadores + - * / %.</p>
+          </div>
+
+          <div class="keypad" role="group" aria-label="Inserir operadores">
+            <button type="button" data-insert="(">(</button>
+            <button type="button" data-insert=")">)</button>
+            <button type="button" data-insert="+">+</button>
+            <button type="button" data-insert="-">−</button>
+            <button type="button" data-insert="*">×</button>
+            <button type="button" data-insert="/">÷</button>
+            <button type="button" data-insert="%">%</button>
+            <button type="button" data-action="backspace" aria-label="Apagar último caractere">⌫</button>
+            <button type="button" data-action="clear">Limpar</button>
+          </div>
+
+          <button id="submit-button" class="primary" type="submit">Calcular</button>
+        </form>
+
+        <p id="form-error" class="message message-error" role="alert" hidden></p>
+        <p id="result" class="message message-success" role="status" aria-live="polite" hidden></p>
+      </section>
+
+      <section class="card" id="history-section" aria-labelledby="history-title">
+        <div class="section-header">
+          <h2 id="history-title">Histórico</h2>
+          <button id="refresh-button" class="secondary" type="button">Atualizar</button>
+        </div>
+
+        <p id="history-status" class="help" role="status" aria-live="polite"></p>
+        <ul id="history-list" class="history-list"></ul>
+        <p id="history-empty" class="message" hidden>Nenhum cálculo guardado ainda.</p>
+        <div id="history-error" class="message message-error" role="alert" hidden>
+          <span id="history-error-text">Não foi possível carregar o histórico.</span>
+          <button id="history-retry" class="secondary" type="button">Tentar novamente</button>
+        </div>
+      </section>
+    </main>
+
+    <noscript>
+      <p class="message message-error">Esta calculadora precisa de JavaScript ativo.</p>
+    </noscript>
+
+    <script src="/app.js" type="module"></script>
+  </body>
+</html>
