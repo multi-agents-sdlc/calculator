@@ -1,0 +1,22 @@
+"""Configuração do projeto da calculadora."""
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "calculator"
+version = "0.1.0"
+description = "Calculadora com operações matemáticas básicas"
+requires-python = ">=3.9"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+
+[tool.setuptools]
+packages = ["calculator"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
