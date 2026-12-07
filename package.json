@@ -1,0 +1,15 @@
+{
+  "name": "calculator",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Calculadora com histórico de cálculos: guardar, consultar e apagar.",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test test/",
+    "typecheck": "node scripts/check-modules.mjs"
+  }
+}
