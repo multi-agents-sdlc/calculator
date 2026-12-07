@@ -1,0 +1,17 @@
+{
+  "name": "calculator",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Calculadora de terminal com registo em memória dos cálculos da sessão ativa.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/cli.js",
+    "test": "node --test test/",
+    "test:watch": "node --test --watch test/",
+    "check": "node --check src/cli.js && node --check src/evaluator.js && node --check src/history.js && node --check src/session.js"
+  },
+  "license": "UNLICENSED"
+}
