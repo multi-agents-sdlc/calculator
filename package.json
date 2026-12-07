@@ -1,0 +1,16 @@
+{
+  "name": "calculator",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Calculadora de terminal com histórico de cálculos por sessão ativa",
+  "type": "module",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test test/",
+    "typecheck": "node --check src/expression.js && node --check src/history.js && node --check src/session.js && node --check src/cli.js && node --check src/index.js"
+  }
+}
