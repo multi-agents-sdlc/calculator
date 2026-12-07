@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "app"
+version = "0.1.0"
+description = "Esqueleto executável de aplicação de consola em Python (layout src/)."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+keywords = ["cli", "console", "skeleton"]
+classifiers = [
+  "Environment :: Console",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+]
+
+# Ponto de entrada de consola disponibilizado no PATH do virtualenv após `pip install -e .`.
+[project.scripts]
+app = "app.cli:main"
+
+# Sem dependências de desenvolvimento obrigatórias: a suíte usa apenas unittest (stdlib).
+[project.optional-dependencies]
+dev = []
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+addopts = "-ra"
