@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Calculadora com histórico</title>
+    <link rel="stylesheet" href="./src/styles.css" />
+  </head>
+  <body>
+    <main class="layout">
+      <h1 class="layout__title">Calculadora</h1>
+
+      <section class="card calculator" aria-labelledby="calculator-title">
+        <h2 id="calculator-title" class="card__title">Novo cálculo</h2>
+
+        <form id="calculator-form" class="calculator__form" novalidate>
+          <div class="field">
+            <label class="field__label" for="expression">Expressão</label>
+            <input
+              class="field__input"
+              id="expression"
+              name="expression"
+              type="text"
+              inputmode="text"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="Ex.: (2 + 3) * 4"
+              aria-describedby="expression-hint expression-error"
+              required
+            />
+            <p class="field__hint" id="expression-hint">
+              Números, parênteses e os operadores + − × ÷. Máximo de 200 caracteres.
+            </p>
+            <p class="field__error" id="expression-error" role="alert" hidden></p>
+          </div>
+
+          <button class="button button--primary" id="calculate" type="submit">Calcular</button>
+        </form>
+
+        <p class="calculator__result">
+          <span class="calculator__result-label">Resultado:</span>
+          <output class="calculator__result-value" id="result" for="expression" aria-live="polite"></output>
+        </p>
+      </section>
+
+      <section class="card history" aria-labelledby="history-title">
+        <header class="history__header">
+          <div>
+            <h2 id="history-title" class="card__title" tabindex="-1">Histórico</h2>
+            <p class="history__summary" id="history-summary">Ainda não há cálculos guardados.</p>
+          </div>
+          <button class="button button--ghost" id="clear-history" type="button" disabled>
+            Limpar histórico
+          </button>
+        </header>
+
+        <p class="history__warning" id="history-warning" role="status" hidden></p>
+
+        <p class="history__empty" id="history-empty">
+          Os cálculos que fizeres aparecem aqui, do mais recente para o mais antigo.
+        </p>
+
+        <ul class="history__list" id="history-list" aria-label="Cálculos guardados" hidden></ul>
+
+        <p class="visually-hidden" id="history-status" role="status" aria-live="polite"></p>
+      </section>
+    </main>
+
+    <script type="module" src="./src/ui/main.js"></script>
+  </body>
+</html>
