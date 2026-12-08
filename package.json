@@ -1,0 +1,19 @@
+{
+  "name": "calculator",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Calculadora de terminal com sessão interativa e histórico de cálculos em memória.",
+  "type": "module",
+  "bin": {
+    "calculator": "src/cli.js"
+  },
+  "main": "src/session.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/cli.js",
+    "typecheck": "node --check src/cli.js && node --check src/session.js && node --check src/history.js && node --check src/evaluator.js",
+    "test": "node --test test/"
+  }
+}
