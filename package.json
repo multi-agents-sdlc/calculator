@@ -1,0 +1,16 @@
+{
+  "name": "calculator",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Calculadora de terminal com histórico de cálculos com âmbito exclusivo da sessão ativa",
+  "type": "module",
+  "main": "src/cli.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/cli.js",
+    "typecheck": "node scripts/typecheck.js",
+    "test": "node --test test/"
+  }
+}
