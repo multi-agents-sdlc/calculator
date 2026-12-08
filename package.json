@@ -1,0 +1,19 @@
+{
+  "name": "calculator",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Calculadora com operações aritméticas e apresentação estável de resultados decimais",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "scripts": {
+    "test": "node --test",
+    "test:watch": "node --test --watch",
+    "typecheck": "node scripts/smoke-check.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
