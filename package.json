@@ -1,0 +1,19 @@
+{
+  "name": "calculator",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Calculadora de terminal com historico de sessao.",
+  "main": "src/cli.js",
+  "bin": {
+    "calculator": "src/cli.js"
+  },
+  "scripts": {
+    "start": "node src/cli.js",
+    "test": "node --test",
+    "check": "node --check src/number-format.js && node --check src/evaluator.js && node --check src/history-store.js && node --check src/history-format.js && node --check src/session.js && node --check src/cli.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
