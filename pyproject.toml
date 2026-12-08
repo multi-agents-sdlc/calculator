@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "calculator"
+version = "0.1.0"
+description = "Esqueleto de aplicacao de consola em Python 3.11+ para a calculadora da equipa."
+readme = "README.md"
+requires-python = ">=3.11"
+authors = [{ name = "Equipa Calculator" }]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "ruff>=0.6.0"]
+
+[project.scripts]
+calculator = "calculator.cli:main"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+minversion = "7.0"
+addopts = "-ra"
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+# Alinhado com o requires-python do projeto: Python 3.11+.
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+extend-exclude = ["build", "dist"]
+
+[tool.ruff.lint]
+# E: pycodestyle, F: pyflakes, I: isort (ordem de imports).
+select = ["E", "F", "I"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["calculator"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"
+docstring-code-format = false
