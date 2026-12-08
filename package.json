@@ -1,0 +1,19 @@
+{
+  "name": "calculator",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Calculadora de terminal com sessão interactiva (menu, múltiplos cálculos e encerramento controlado)",
+  "type": "module",
+  "main": "src/index.js",
+  "bin": {
+    "calculator": "src/index.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test test/",
+    "typecheck": "node scripts/typecheck.mjs"
+  }
+}
