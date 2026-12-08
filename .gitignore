@@ -1,0 +1,54 @@
+# --- Ambientes virtuais ---
+.venv/
+venv/
+env/
+ENV/
+virtualenv/
+
+# --- Bytecode / cache do Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# --- Cache e relatórios de testes ---
+.pytest_cache/
+.tox/
+.nox/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+nosetests.xml
+
+# --- Artefactos de build/distribuição ---
+build/
+dist/
+sdist/
+wheels/
+*.egg
+*.egg-info/
+.eggs/
+pip-wheel-metadata/
+MANIFEST
+
+# --- Ferramentas de análise ---
+.mypy_cache/
+.dmypy.json
+.ruff_cache/
+.pyre/
+.hypothesis/
+
+# --- Ambiente pessoal / segredos ---
+.env
+.env.*
+!.env.example
+secrets.*
+*.pem
+*.key
+
+# --- Editores e sistema operativo ---
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
