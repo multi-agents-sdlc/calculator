@@ -1,0 +1,10 @@
+# Ambiente virtual e artefactos de build
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
