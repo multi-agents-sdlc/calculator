@@ -1,0 +1,16 @@
+{
+  "name": "calculator",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Calculadora com aritmética decimal exata e validação de operandos introduzidos como texto.",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3",
+    "vitest": "^3.2.4"
+  }
+}
