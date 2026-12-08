@@ -1,0 +1,20 @@
+{
+  "name": "calculator",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Calculadora interactiva em terminal com menu, repetição de cálculos, ajuda e saída controlada",
+  "type": "module",
+  "bin": {
+    "calculadora": "./src/terminal/cli.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node src/terminal/cli.js",
+    "test": "node --test tests",
+    "test:integration": "node --test tests/integration",
+    "test:domain": "node --test tests/domain",
+    "typecheck": "node scripts/check-sources.js"
+  }
+}
