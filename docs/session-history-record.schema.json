@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/calculator/session-history-record.schema.json",
+  "title": "CalculationRecord",
+  "description": "Registo imutavel de um calculo concluido com sucesso na sessao ativa. Ver docs/session-history-contract.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["position", "expression", "result"],
+  "properties": {
+    "position": {
+      "description": "Posicao sequencial 1-based na sessao; incrementa 1 por cada calculo bem-sucedido.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "expression": {
+      "description": "Linha de entrada tal como submetida, sem o terminador de linha final e sem normalizacao.",
+      "type": "string",
+      "minLength": 1
+    },
+    "result": {
+      "description": "Resultado formatado exatamente como e impresso ao utilizador (string unica, sem linha nova final).",
+      "type": "string",
+      "minLength": 1
+    },
+    "timestamp": {
+      "description": "Opcional, apenas diagnostico. ISO-8601 UTC com milissegundos. Nao usado para ordenar nem apresentar.",
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "examples": [
+    {
+      "position": 1,
+      "expression": "2+2",
+      "result": "4"
+    },
+    {
+      "position": 2,
+      "expression": "10/4",
+      "result": "2.5",
+      "timestamp": "2025-01-31T14:03:07.512Z"
+    }
+  ]
+}
