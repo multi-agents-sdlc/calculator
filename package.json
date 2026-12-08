@@ -1,0 +1,20 @@
+{
+  "name": "calculator",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Calculadora com validação de operandos e operadores",
+  "main": "src/calculator.js",
+  "exports": {
+    ".": "./src/calculator.js",
+    "./errors": "./src/errors.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node src/cli.js",
+    "test": "node --test",
+    "typecheck": "node --check src/errors.js && node --check src/tokenizer.js && node --check src/parser.js && node --check src/calculator.js && node --check src/format.js && node --check src/cli.js"
+  }
+}
