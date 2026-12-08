@@ -1,0 +1,21 @@
+{
+  "name": "calculator",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Calculadora de terminal com histórico de cálculos limitado à sessão ativa",
+  "type": "module",
+  "bin": {
+    "calculator": "bin/calculator.js"
+  },
+  "exports": {
+    ".": "./src/calculator/index.js"
+  },
+  "scripts": {
+    "start": "node bin/calculator.js",
+    "test": "node --test",
+    "check": "node --check bin/calculator.js && node --check src/calculator/evaluate.js && node --check src/calculator/history.js && node --check src/calculator/session.js && node --check src/calculator/index.js && node --check src/cli/commands.js"
+  },
+  "engines": {
+    "node": ">=18.13"
+  }
+}
