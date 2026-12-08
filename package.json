@@ -1,0 +1,14 @@
+{
+  "name": "calculator",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Calculadora de terminal com sessão interativa",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test test/",
+    "typecheck": "node --check src/historico/entrada-historico.js && node --check src/historico/historico-calculos.js && node --check src/historico/index.js"
+  }
+}
