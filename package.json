@@ -1,0 +1,19 @@
+{
+  "name": "calculator",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Calculadora interactiva em terminal",
+  "type": "module",
+  "main": "src/main.js",
+  "bin": {
+    "calculator": "src/main.js"
+  },
+  "scripts": {
+    "start": "node src/main.js",
+    "typecheck": "node --check src/menu.js && node --check src/main.js && node --check test/menu.test.js",
+    "test": "node --test test/"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
