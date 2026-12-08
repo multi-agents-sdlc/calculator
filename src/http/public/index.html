@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Calculadora com histórico</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main class="page">
+      <h1>Calculadora</h1>
+      <p class="page__intro">
+        Os cálculos que fizeres ficam guardados no histórico para consultares mais tarde.
+      </p>
+
+      <section class="card" aria-labelledby="calculator-heading">
+        <h2 id="calculator-heading">Novo cálculo</h2>
+
+        <form id="calculator-form" novalidate>
+          <div class="field">
+            <label for="expression">Expressão</label>
+            <input
+              id="expression"
+              name="expression"
+              type="text"
+              inputmode="text"
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck="false"
+              enterkeyhint="send"
+              aria-describedby="expression-hint"
+              maxlength="256"
+              required
+            />
+            <p id="expression-hint" class="field__hint">
+              Usa números e os operadores + - * / % com parênteses. Exemplo: <code>(2 + 3) * 4</code>
+            </p>
+          </div>
+
+          <div class="actions">
+            <button id="submit" type="submit">Calcular</button>
+          </div>
+        </form>
+
+        <p id="form-error" class="alert" role="alert" hidden></p>
+        <p id="result" class="result" role="status" aria-live="polite"></p>
+      </section>
+
+      <section class="card" aria-labelledby="history-heading">
+        <div class="card__header">
+          <h2 id="history-heading">Histórico</h2>
+          <div class="actions">
+            <button id="refresh" type="button" class="button--ghost">Atualizar</button>
+            <button id="clear" type="button" class="button--danger" disabled>Limpar histórico</button>
+          </div>
+        </div>
+
+        <p id="history-status" class="status" role="status" aria-live="polite"></p>
+
+        <p id="history-empty" class="empty" hidden>Ainda não há cálculos guardados.</p>
+
+        <ol id="history" class="history" aria-describedby="history-status"></ol>
+      </section>
+    </main>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
