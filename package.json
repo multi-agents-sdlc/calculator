@@ -1,0 +1,16 @@
+{
+  "name": "calculator",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Calculadora com as quatro operações fundamentais e aritmética decimal exata",
+  "scripts": {
+    "test": "node --test",
+    "test:watch": "node --test --watch",
+    "typecheck": "node --check src/domain/calculator.js && node --check src/domain/calculator.test.js",
+    "lint": "node --check src/domain/calculator.js && node --check src/domain/calculator.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
