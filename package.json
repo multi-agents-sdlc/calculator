@@ -1,0 +1,15 @@
+{
+  "name": "calculator",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Calculadora de linha de comandos com validação amigável de entradas e operadores",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/cli.js",
+    "typecheck": "node --check src/errors.js && node --check src/catalog.js && node --check src/validation.js && node --check src/calculator.js && node --check src/session.js && node --check src/repl.js && node --check src/cli.js && node --check src/index.js",
+    "test": "node --test test/"
+  }
+}
