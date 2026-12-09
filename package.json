@@ -1,0 +1,18 @@
+{
+  "name": "calculator",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Calculadora de linha de comandos com as quatro operacoes aritmeticas basicas",
+  "bin": {
+    "calculator": "src/cli.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/cli.js",
+    "test": "node --test tests/",
+    "test:watch": "node --test --watch tests/"
+  }
+}
