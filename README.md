@@ -78,13 +78,17 @@ pnpm test
 
 Equivalente a `node --test test/`. A suite cobre:
 
-- operações puras (`test/operations.test.js`): adição e subtração com valores
-  positivos, negativos, zero e decimais; multiplicação e divisão; divisão por
-  zero; validação de operandos;
+- operações puras (`test/operations.test.js`): adição, subtração,
+  multiplicação e divisão; valores positivos, negativos, zero e decimais;
+  divisão por zero; validação de operandos e despacho de operações;
 - fluxo da sessão (`test/session.test.js`): menu, prompts, resultados, erros de
   opção/operando inválidos, divisão por zero e saída;
 - integração com streams (`test/menu.test.js`): a aplicação completa a correr
-  sobre `stdin`/`stdout` simulados.
+  sobre `stdin`/`stdout` simulados;
+- integração com processo real (`test/cli.addition-subtraction.test.js`): corre
+  `node src/index.js` como o README documenta e valida, via `stdin`/`stdout`
+  reais, a adição e a subtração (`2 + 3 = 5`, `7 - 2 = 5`, negativos, zero e
+  decimais), a recuperação de entradas inválidas e a saída com código `0`.
 
 Verificação de sintaxe sem compilador:
 
