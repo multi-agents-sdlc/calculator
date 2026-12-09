@@ -8,7 +8,14 @@ documentação estiver correta. Estes testes tratam o README como contrato:
   são as mesmas que a aplicação imprime;
 * as mensagens de erro documentadas são exatamente as mensagens reais;
 * o exemplo de sessão reproduzido no README devolve, de facto, os resultados
-  documentados quando é executado sobre a implementação atual.
+  documentados quando é executado sobre a implementação atual;
+* os requisitos de ambiente (versão mínima de Python e ausência de
+  dependências externas) e a pasta de trabalho estão declarados;
+* a tabela de operações descreve cada opção com um exemplo de operandos e o
+  resultado que a implementação produz para esse exemplo;
+* o exemplo de "Início rápido" (input por pipe) corresponde à saída real;
+* o comando de testes aponta para ficheiros que existem no repositório;
+* os links internos do índice apontam para secções que existem.
 
 Execução::
 
@@ -16,11 +23,15 @@ Execução::
 """
 
 import pathlib
+import re
+import shlex
+import unicodedata
 import unittest
 
 import calculator
 
 README_PATH = pathlib.Path(__file__).resolve().parent.parent / "README.md"
+REPOSITORY_ROOT = README_PATH.parent
 
 START_COMMAND = "python3 calculator.py"
 TEST_COMMAND = "python3 -m unittest discover -s tests -t . -v"
@@ -30,6 +41,8 @@ PROMPTS = (
     calculator.PROMPT_FIRST_OPERAND,
     calculator.PROMPT_SECOND_OPERAND,
 )
+
+DOCUMENTED_TEST_MODULES = ("tests.test_calculator", "tests.test_readme")
 
 
 class FakeInput:
@@ -72,6 +85,62 @@ def console_blocks(markdown):
         elif current is not None:
             current.append(line)
     return blocks
+
+
+def operations_table_rows(markdown):
+    """Mapeia a opção do menu para as células da sua linha da tabela.
+
+    Só considera linhas de tabela cuja primeira célula é uma opção real do
+    menu (``0`` a ``4``), ignorando o cabeçalho e o separador.
+    """
+    valid_options = set(calculator.OPERATIONS) | {calculator.EXIT_OPTION}
+    rows = {}
+    for line in markdown.splitlines():
+        stripped = line.strip()
+        if not stripped.startswith("|"):
+            continue
+        cells = [cell.strip() for cell in stripped.strip("|").split("|")]
+        if len(cells) < 5:
+            continue
+        option = cells[0].strip("` ")
+        if option not in valid_options:
+            continue
+        rows[option] = cells
+    return rows
+
+
+def quick_start_answers(markdown):
+    """Extrai as respostas enviadas por pipe no exemplo de "Início rápido"."""
+    for language, lines in console_blocks(markdown):
+        if language not in ("", "bash", "sh", "console"):
+            continue
+        for line in lines:
+            command = line.strip()
+            if command.startswith("$ "):
+                command = command[2:]
+            if not command.startswith("printf") or "calculator.py" not in command:
+                continue
+            tokens = shlex.split(command)
+            try:
+                payload = tokens[tokens.index("printf") + 1]
+            except (ValueError, IndexError):  # pragma: no cover - README inválido
+                return []
+            return payload.encode("utf-8").decode("unicode_escape").splitlines()
+    return []
+
+
+def normalize_anchor(text):
+    """Normaliza um título ou um âncora Markdown para comparação.
+
+    Remove acentos e pontuação e troca espaços por hífenes, aproximando a
+    convenção de âncoras usada pelos visualizadores de Markdown.
+    """
+    decomposed = unicodedata.normalize("NFKD", text.strip().lower())
+    without_diacritics = "".join(
+        character for character in decomposed if not unicodedata.combining(character)
+    )
+    without_punctuation = re.sub(r"[^\w\s-]", "", without_diacritics)
+    return re.sub(r"\s+", "-", without_punctuation)
 
 
 class ReadmeExecutionTests(unittest.TestCase):
@@ -179,6 +248,169 @@ class ReadmeExampleSessionTests(unittest.TestCase):
         self.assertIn(calculator.DIVISION_BY_ZERO_ERROR, transcript)
         self.assertIn(calculator.INVALID_OPTION_ERROR, transcript)
         self.assertIn(calculator.FAREWELL_MESSAGE, transcript)
+
+
+class ReadmeEnvironmentRequirementsTests(unittest.TestCase):
+    """O README declara os requisitos de ambiente para um novo utilizador."""
+
+    def setUp(self):
+        self.readme = read_readme()
+
+    def test_declares_the_minimum_python_version(self):
+        match = re.search(r"Python 3\.(\d+)\s*(?:ou superior|\+)", self.readme)
+        self.assertIsNotNone(
+            match, "o README deve indicar a versão mínima de Python suportada"
+        )
+        self.assertGreaterEqual(
+            int(match.group(1)),
+            9,
+            "a documentação não pode prometer menos do que a versão validada",
+        )
+
+    def test_declares_that_no_external_dependencies_are_needed(self):
+        self.assertIn("sem dependências externas", self.readme)
+
+    def test_documents_the_start_command_from_the_repository_root(self):
+        self.assertIn(START_COMMAND, self.readme)
+        self.assertTrue(
+            (REPOSITORY_ROOT / "calculator.py").is_file(),
+            "o comando documentado tem de apontar para um módulo que existe",
+        )
+
+
+class ReadmeOperationsTableTests(unittest.TestCase):
+    """A tabela do README descreve cada operação com um exemplo verificável."""
+
+    def setUp(self):
+        self.readme = read_readme()
+        self.rows = operations_table_rows(self.readme)
+
+    def test_table_has_a_row_for_each_operation(self):
+        for option, (label, _) in calculator.OPERATIONS.items():
+            with self.subTest(option=option, label=label):
+                self.assertIn(
+                    option, self.rows, f"falta a linha da opção {option} ({label})"
+                )
+                self.assertIn(label, self.rows[option][1].lower())
+
+    def test_table_has_a_row_for_the_exit_option(self):
+        row = self.rows.get(calculator.EXIT_OPTION)
+        self.assertIsNotNone(row, "falta a linha da opção de saída")
+        self.assertIn("saída", row[1].lower())
+        self.assertIn("termina", " ".join(row).lower())
+
+    def test_each_operation_row_shows_operands_and_result(self):
+        for option, (label, _) in calculator.OPERATIONS.items():
+            cells = self.rows[option]
+            operands = re.findall(r"`([^`]+)`", cells[3])
+            result = re.findall(r"`([^`]+)`", cells[4])
+            with self.subTest(option=option, label=label):
+                self.assertEqual(
+                    len(operands), 2, "a linha deve exemplificar dois operandos"
+                )
+                self.assertEqual(
+                    len(result), 1, "a linha deve exemplificar o resultado"
+                )
+
+    def test_documented_examples_match_the_implementation(self):
+        for option, (label, operation) in calculator.OPERATIONS.items():
+            cells = self.rows[option]
+            first, second = re.findall(r"`([^`]+)`", cells[3])
+            (documented,) = re.findall(r"`([^`]+)`", cells[4])
+            expected = calculator.format_result(operation(float(first), float(second)))
+            with self.subTest(option=option, label=label):
+                self.assertEqual(
+                    documented,
+                    expected,
+                    f"o exemplo documentado de {label} não corresponde ao resultado real",
+                )
+
+    def test_documents_the_exit_option_ends_without_error(self):
+        lowered = self.readme.lower()
+        self.assertIn("termina com código de saída", lowered)
+        self.assertIn(calculator.FAREWELL_MESSAGE.lower(), lowered)
+
+    def test_documents_that_the_application_recovers_from_errors(self):
+        lowered = self.readme.lower()
+        self.assertIn("volta ao menu", lowered)
+        self.assertIn("nunca termina", lowered)
+
+
+class ReadmeQuickStartTests(unittest.TestCase):
+    """O exemplo de "Início rápido" reproduz a saída real da aplicação."""
+
+    def test_quick_start_pipe_matches_the_implementation(self):
+        answers = quick_start_answers(read_readme())
+        self.assertTrue(answers, "o README deve documentar um exemplo por pipe")
+
+        collected = []
+        exit_code = calculator.run(FakeInput(answers), collected.append, collected.append)
+        produced = "\n".join(collected)
+
+        self.assertEqual(
+            exit_code, 0, "o exemplo de início rápido deve terminar sem erro"
+        )
+        results = [
+            line.strip()
+            for line in produced.splitlines()
+            if line.strip().startswith("Resultado da ")
+        ]
+        self.assertTrue(results, "o exemplo de início rápido deve calcular um resultado")
+
+        readme = read_readme()
+        for line in results:
+            with self.subTest(line=line):
+                self.assertIn(line, readme, "o README deve mostrar o resultado real")
+
+        self.assertIn(calculator.FAREWELL_MESSAGE, produced)
+
+
+class ReadmeTestCommandTests(unittest.TestCase):
+    """O comando de testes documentado aponta para ficheiros existentes."""
+
+    def setUp(self):
+        self.readme = read_readme()
+
+    def test_documented_test_command_targets_the_tests_directory(self):
+        match = re.search(r"-m unittest discover -s (\S+) -t (\S+)", self.readme)
+        self.assertIsNotNone(match, "o README deve documentar o discover dos testes")
+        tests_dir = REPOSITORY_ROOT / match.group(1)
+        with self.subTest(directory=tests_dir.name):
+            self.assertTrue(tests_dir.is_dir(), "a pasta dos testes não existe")
+
+        discovered = sorted(path.name for path in tests_dir.glob("test_*.py"))
+        self.assertIn("test_calculator.py", discovered)
+
+    def test_documents_the_test_modules_that_exist(self):
+        for module in DOCUMENTED_TEST_MODULES:
+            module_path = REPOSITORY_ROOT / (module.replace(".", "/") + ".py")
+            with self.subTest(module=module):
+                self.assertIn(module, self.readme)
+                self.assertTrue(
+                    module_path.is_file(),
+                    f"{module} é documentado mas não existe",
+                )
+
+
+class ReadmeTableOfContentsTests(unittest.TestCase):
+    """O índice do README não tem links quebrados."""
+
+    def test_every_index_link_points_to_an_existing_section(self):
+        readme = read_readme()
+        anchors = [
+            normalize_anchor(match.group(2))
+            for match in re.finditer(
+                r"^\s*[-*]\s+\[[^\]]+\]\(#([^)]+)\)", readme, re.MULTILINE
+            )
+        ]
+        self.assertTrue(anchors, "o README deve ter um índice navegável")
+
+        headings = re.findall(r"^#{1,6}\s+(.+)$", readme, re.MULTILINE)
+        sections = {normalize_anchor(heading) for heading in headings}
+
+        for anchor in anchors:
+            with self.subTest(anchor=anchor):
+                self.assertIn(anchor, sections)
 
 
 if __name__ == "__main__":
