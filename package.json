@@ -1,0 +1,19 @@
+{
+  "name": "calculator",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Calculadora de consola com as quatro operações aritméticas básicas",
+  "main": "src/cli.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "calculator": "src/cli.js"
+  },
+  "scripts": {
+    "start": "node src/cli.js",
+    "test": "node --test",
+    "test:watch": "node --test --watch"
+  }
+}
