@@ -81,6 +81,10 @@ Equivalente a `node --test test/`. A suite cobre:
 - operações puras (`test/operations.test.js`): adição, subtração,
   multiplicação e divisão; valores positivos, negativos, zero e decimais;
   divisão por zero; validação de operandos e despacho de operações;
+- adição e subtração (`test/addition-subtraction.test.js`): contratos das
+  operações puras e fluxo do menu, cobrindo `2 + 3 = 5`, `7 - 2 = 5`,
+  operandos negativos, zero, decimais (`.` e `,`), várias operações seguidas,
+  entradas inválidas e saída da aplicação;
 - fluxo da sessão (`test/session.test.js`): menu, prompts, resultados, erros de
   opção/operando inválidos, divisão por zero e saída;
 - integração com streams (`test/menu.test.js`): a aplicação completa a correr
