@@ -1,0 +1,16 @@
+{
+  "name": "calculator",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Calculadora de consola com menu interativo (adição, subtração, multiplicação e divisão)",
+  "type": "module",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test tests/",
+    "typecheck": "node --check src/calculator.js && node --check src/cli.js && node --check src/index.js"
+  }
+}
