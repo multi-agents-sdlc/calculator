@@ -3,15 +3,27 @@
 Cada classe cobre um critério de aceitação da task: resultados corretos,
 suporte a negativos e decimais, contrato de tipos, pureza (sem output em
 stdout/stderr) e determinismo (sem estado acumulado).
+
+O módulo corre com ``python -m unittest discover -s tests`` (o contrato do
+CI em ``.github/workflows/ci.yml``), mas também directamente por ficheiro ou
+a partir de outra directoria. Para isso garante-se, antes de importar o
+pacote, que a raiz do repositório está em ``sys.path``.
 """
 
 import contextlib
 import doctest
+import importlib
 import io
+import os
+import sys
 import unittest
 
-from calculadora import operacoes
-from calculadora.operacoes import multiplicar, somar, subtrair
+_RAIZ_REPOSITORIO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _RAIZ_REPOSITORIO not in sys.path:
+    sys.path.insert(0, _RAIZ_REPOSITORIO)
+
+from calculadora import operacoes  # noqa: E402  (import após ajuste de sys.path)
+from calculadora.operacoes import multiplicar, somar, subtrair  # noqa: E402
 
 
 class TestSomar(unittest.TestCase):
@@ -29,6 +41,11 @@ class TestSomar(unittest.TestCase):
     def test_decimais(self):
         resultado = somar(1.5, 2.25)
         self.assertEqual(resultado, 3.75)
+        self.assertIsInstance(resultado, float)
+
+    def test_misto_int_float_devolve_float(self):
+        resultado = somar(2, 0.5)
+        self.assertEqual(resultado, 2.5)
         self.assertIsInstance(resultado, float)
 
     def test_negativos(self):
@@ -112,6 +129,11 @@ class TestMultiplicar(unittest.TestCase):
         self.assertEqual(multiplicar(0.5, 0.5), 0.25)
         self.assertEqual(multiplicar(-1.5, 2), -3.0)
 
+    def test_decimais_negativos(self):
+        resultado = multiplicar(-1.5, -2.5)
+        self.assertEqual(resultado, 3.75)
+        self.assertIsInstance(resultado, float)
+
     def test_elemento_absorvente(self):
         self.assertEqual(multiplicar(123, 0), 0)
         self.assertEqual(multiplicar(123, 0.0), 0.0)
@@ -123,7 +145,15 @@ class TestMultiplicar(unittest.TestCase):
 class TestFuncoesSaoPuras(unittest.TestCase):
     """Critério: importar e chamar as funções não produz output."""
 
-    def test_sem_output_em_stdout_stderr(self):
+    def test_importacao_nao_produz_output(self):
+        stdout = io.StringIO()
+        stderr = io.StringIO()
+        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            importlib.reload(operacoes)
+        self.assertEqual(stdout.getvalue(), "")
+        self.assertEqual(stderr.getvalue(), "")
+
+    def test_chamadas_nao_produzem_output(self):
         stdout = io.StringIO()
         stderr = io.StringIO()
         with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
@@ -150,11 +180,17 @@ class TestFuncoesSaoPuras(unittest.TestCase):
         self.assertEqual(somar(2, 3), somar(2, 3))
         self.assertEqual(subtrair(3, 5), subtrair(3, 5))
         self.assertEqual(multiplicar(4, 2.5), multiplicar(4, 2.5))
-        # Chamadas intercaladas não contaminam o estado.
+        # Chamadas intercaladas não contaminam as chamadas seguintes.
         primeira = multiplicar(4, 2.5)
         somar(1000, 2000)
         subtrair(-7, 7)
+        multiplicar(1.5, 2)
         self.assertEqual(multiplicar(4, 2.5), primeira)
+
+    def test_tipos_de_resultado_sao_estaveis_entre_chamadas(self):
+        for _ in range(3):
+            self.assertIsInstance(somar(2, 3), int)
+            self.assertIsInstance(multiplicar(4, 2.5), float)
 
 
 class TestDocstrings(unittest.TestCase):
