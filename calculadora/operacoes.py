@@ -45,6 +45,8 @@ def _resultado(valor: Numero, a: Numero, b: Numero) -> Numero:
     Returns:
         ``int`` se ``a`` e ``b`` forem inteiros; ``float`` caso contrário.
     """
+    if not isinstance(valor, (int, float)):
+        raise TypeError("operands must produce a numeric result")
     if _e_inteiro(a) and _e_inteiro(b):
         return int(valor)
     return float(valor)
