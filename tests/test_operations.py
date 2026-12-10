@@ -3,10 +3,22 @@
 import contextlib
 import importlib
 import io
+import os
+import subprocess
+import sys
 import unittest
 
-from calculator import operations
-from calculator.operations import (
+# Garante que a raiz do repositório está no ``sys.path`` antes de importar
+# ``calculator``. Assim a suite funciona com ``python -m unittest discover``
+# e com ``python -m unittest discover -s tests`` (independentemente de o
+# discovery importar ``test_operations`` ou ``tests.test_operations``) e a
+# partir de qualquer diretório de trabalho, sem ``PYTHONPATH``.
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+
+from calculator import operations  # noqa: E402
+from calculator.operations import (  # noqa: E402
     CalculatorError,
     DivisionByZeroError,
     add,
@@ -114,6 +126,24 @@ class PurityTest(unittest.TestCase):
         with contextlib.redirect_stdout(buffer), contextlib.redirect_stderr(buffer):
             importlib.reload(operations)
         self.assertEqual(buffer.getvalue(), "")
+
+    def test_import_in_clean_interpreter_produces_no_output(self):
+        """Importar o módulo não imprime nem bloqueia à espera de input."""
+        env = dict(os.environ)
+        env["PYTHONPATH"] = _REPO_ROOT
+        env.pop("PYTHONWARNINGS", None)
+        completed = subprocess.run(
+            [sys.executable, "-c", "import calculator.operations"],
+            cwd=_REPO_ROOT,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=60,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr.decode())
+        self.assertEqual(completed.stdout.decode(), "")
+        self.assertEqual(completed.stderr.decode(), "")
 
     def test_functions_are_callable_and_public(self):
         for name in ("add", "subtract", "multiply", "divide"):
