@@ -1,0 +1,348 @@
+openapi: 3.0.3
+
+info:
+  title: Calculator API
+  version: 0.1.0
+  description: |
+    API HTTP que executa as quatro operações aritméticas (`add`, `subtract`,
+    `multiply`, `divide`) sobre dois operandos numéricos, delegando o cálculo no
+    servidor para que os clientes não reimplementem regras aritméticas.
+
+    ## Regras do contrato
+
+    - Todos os corpos de pedido e resposta são `application/json`.
+    - O resultado é arredondado a 10 casas decimais para absorver dízimas
+      binárias (`0.1 + 0.2` devolve `0.3`).
+    - Qualquer erro segue o formato `{ "error": { "code", "message", "details" } }`,
+      com `code` estável e `message` segura (sem stack trace nem detalhes internos).
+    - Códigos de erro previstos: `VALIDATION_ERROR` (400), `UNSUPPORTED_OPERATION`
+      (400), `METHOD_NOT_ALLOWED` (405), `DIVISION_BY_ZERO` (422),
+      `INTERNAL_ERROR` (500) e `NOT_FOUND` (404, para rotas inexistentes).
+  license:
+    name: UNLICENSED
+
+servers:
+  - url: http://localhost:{port}
+    description: Servidor local; a porta é configurável pela variável de ambiente PORT (default 3000).
+    variables:
+      port:
+        default: '3000'
+        description: Porta efetiva de escuta (PORT, default 3000).
+
+tags:
+  - name: Calculator
+    description: Operações aritméticas sobre dois operandos.
+  - name: Health
+    description: Verificação de disponibilidade do serviço.
+
+paths:
+  /api/v1/calculate:
+    post:
+      tags:
+        - Calculator
+      operationId: calculate
+      summary: Executa uma operação aritmética sobre dois operandos
+      description: |
+        Aplica `operation` aos dois valores de `operands`, por esta ordem:
+        `operands[0]` é o operando da esquerda e `operands[1]` o da direita
+        (`subtract(2,3) = -1`, `divide(10,4) = 2.5`).
+
+        O resultado é arredondado a 10 casas decimais. Divisão por zero é uma
+        regra aritmética violada, não um erro de formato, e devolve 422.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CalculateRequest'
+            examples:
+              add:
+                summary: Adição
+                value:
+                  operation: add
+                  operands: [2, 3]
+              divide:
+                summary: Divisão com dízima exata
+                value:
+                  operation: divide
+                  operands: [10, 4]
+      responses:
+        '200':
+          description: Operação executada com sucesso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalculateResponse'
+              examples:
+                add:
+                  summary: add(2, 3)
+                  value:
+                    operation: add
+                    result: 5
+                divide:
+                  summary: divide(10, 4)
+                  value:
+                    operation: divide
+                    result: 2.5
+                dizimaBinaria:
+                  summary: add(0.1, 0.2) arredondado a 10 casas decimais
+                  value:
+                    operation: add
+                    result: 0.3
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '422':
+          $ref: '#/components/responses/DivisionByZero'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    get:
+      tags:
+        - Calculator
+      operationId: calculateMethodNotAllowed
+      summary: Qualquer método diferente de POST devolve 405
+      description: |
+        O recurso só aceita `POST`. `GET` (e qualquer outro método diferente de
+        `POST`, como `PUT`, `PATCH` ou `DELETE`) em `/api/v1/calculate` devolve
+        `405 METHOD_NOT_ALLOWED`, indicando os métodos permitidos no campo
+        `details.allowedMethods`.
+      responses:
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+
+  /health:
+    get:
+      tags:
+        - Health
+      operationId: getHealth
+      summary: Verifica a disponibilidade do serviço
+      description: Endpoint de liveness/readiness usado por orquestradores e monitores.
+      responses:
+        '200':
+          description: Serviço operacional.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+              example:
+                status: ok
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+components:
+  responses:
+    BadRequest:
+      description: |
+        Payload inválido (`VALIDATION_ERROR`) ou operação não suportada
+        (`UNSUPPORTED_OPERATION`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            validationError:
+              summary: Operando ausente, não numérico ou NaN/Infinity
+              value:
+                error:
+                  code: VALIDATION_ERROR
+                  message: Payload inválido.
+                  details:
+                    fields:
+                      - field: operands[1]
+                        message: Deve ser um número finito.
+            unsupportedOperation:
+              summary: Operação fora do enum
+              value:
+                error:
+                  code: UNSUPPORTED_OPERATION
+                  message: >-
+                    Operação "mod" não suportada. Operações válidas: add,
+                    subtract, multiply, divide.
+                  details:
+                    operation: mod
+                    supportedOperations:
+                      - add
+                      - subtract
+                      - multiply
+                      - divide
+    MethodNotAllowed:
+      description: Método HTTP não permitido no recurso (`METHOD_NOT_ALLOWED`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: METHOD_NOT_ALLOWED
+              message: 'Método HTTP não permitido. Métodos permitidos: POST.'
+              details:
+                allowedMethods:
+                  - POST
+    DivisionByZero:
+      description: |
+        Divisor igual a zero (`DIVISION_BY_ZERO`). Regra aritmética violada, pelo
+        que a resposta não inclui `result`.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: DIVISION_BY_ZERO
+              message: Divisão por zero não é permitida.
+              details: null
+    InternalError:
+      description: Falha inesperada do servidor (`INTERNAL_ERROR`), sem detalhes internos.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: INTERNAL_ERROR
+              message: Erro interno do servidor.
+              details: null
+    NotFound:
+      description: Rota inexistente (`NOT_FOUND`), no mesmo formato de erro.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: NOT_FOUND
+              message: Rota GET /desconhecido não encontrada.
+              details: null
+
+  schemas:
+    Operation:
+      type: string
+      description: Operação aritmética suportada.
+      enum:
+        - add
+        - subtract
+        - multiply
+        - divide
+
+    CalculateRequest:
+      type: object
+      description: Pedido de cálculo aritmético.
+      additionalProperties: false
+      required:
+        - operation
+        - operands
+      properties:
+        operation:
+          $ref: '#/components/schemas/Operation'
+        operands:
+          type: array
+          description: |
+            Exatamente dois operandos numéricos, aplicados por ordem
+            (`operands[0] operation operands[1]`). `NaN` e `Infinity` não são
+            representáveis em JSON e são rejeitados com `VALIDATION_ERROR`.
+          minItems: 2
+          maxItems: 2
+          items:
+            type: number
+          example: [2, 3]
+
+    CalculateResponse:
+      type: object
+      description: Resultado da operação aritmética.
+      additionalProperties: false
+      required:
+        - operation
+        - result
+      properties:
+        operation:
+          $ref: '#/components/schemas/Operation'
+        result:
+          type: number
+          description: Resultado arredondado a 10 casas decimais.
+          example: 5
+
+    ErrorCode:
+      type: string
+      description: Código de erro estável do contrato.
+      enum:
+        - VALIDATION_ERROR
+        - UNSUPPORTED_OPERATION
+        - METHOD_NOT_ALLOWED
+        - DIVISION_BY_ZERO
+        - INTERNAL_ERROR
+        - NOT_FOUND
+
+    ErrorDetails:
+      type: object
+      nullable: true
+      description: |
+        Contexto adicional seguro sobre a falha. `null` quando não aplicável.
+        Nunca inclui stack trace, credenciais ou detalhes internos.
+      additionalProperties: true
+      properties:
+        fields:
+          type: array
+          description: Campos inválidos, usado em `VALIDATION_ERROR`.
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - field
+              - message
+            properties:
+              field:
+                type: string
+                description: Caminho do campo inválido (ex. `operands[1]`).
+              message:
+                type: string
+                description: Motivo da invalidade, seguro para o consumidor.
+        operation:
+          type: string
+          nullable: true
+          description: Operação recebida, usado em `UNSUPPORTED_OPERATION`.
+        supportedOperations:
+          type: array
+          description: Operações válidas, usado em `UNSUPPORTED_OPERATION`.
+          items:
+            $ref: '#/components/schemas/Operation'
+        allowedMethods:
+          type: array
+          description: Métodos HTTP permitidos no recurso, usado em `METHOD_NOT_ALLOWED`.
+          items:
+            type: string
+
+    ErrorResponse:
+      type: object
+      description: Formato único de erro, usado em todas as respostas de falha.
+      additionalProperties: false
+      required:
+        - error
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required:
+            - code
+            - message
+            - details
+          properties:
+            code:
+              $ref: '#/components/schemas/ErrorCode'
+            message:
+              type: string
+              description: Mensagem legível e segura para o consumidor.
+            details:
+              $ref: '#/components/schemas/ErrorDetails'
+
+    HealthResponse:
+      type: object
+      description: Estado de disponibilidade do serviço.
+      additionalProperties: false
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum:
+            - ok
