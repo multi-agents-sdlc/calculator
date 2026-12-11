@@ -1,0 +1,23 @@
+{
+  "name": "calculator-api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "API HTTP de calculadora com as quatro operações aritméticas (add, subtract, multiply, divide)",
+  "type": "module",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test test/",
+    "openapi:validate": "node --test test/openapi.test.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  },
+  "devDependencies": {
+    "@apidevtools/swagger-parser": "^10.1.0"
+  }
+}
