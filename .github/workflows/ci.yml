@@ -1,8 +1,16 @@
 name: CI
 
-# CI do projeto Calculator (Node.js).
-# Corre em pull requests e pushes para as branches de integração
-# (main, qa, staging).
+# CI do projeto Calculator (stack: Node.js — LTS 20 ou 22, ver README.md).
+#
+# - Pull requests com destino a main, qa e staging.
+# - Pushes para as branches de integração main, qa e staging.
+#
+# O repositório pode ainda não ter `package.json` (a API e a sua suite de testes
+# são entregues noutra subtask). Nesse caso o job valida apenas o workflow e o
+# ambiente Node.js e assinala explicitamente que não existem testes da aplicação
+# — nunca simula uma execução de testes inexistente. Assim que existir
+# `package.json`, as dependências passam a ser instaladas e os scripts
+# `test`, `lint` e `typecheck` são executados; falhas falham o job.
 on:
   pull_request:
     branches: [main, qa, staging]
@@ -17,16 +25,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
+  build-and-test:
     name: Node.js ${{ matrix.node-version }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        # Ainda não existe package.json/engines no repositório, por isso o CI
-        # fixa as versões LTS suportadas. Ajustar aqui quando o manifest
-        # declarar `engines`.
+        # Ainda não existe `engines` no repositório, por isso o CI fixa as
+        # versões LTS documentadas no README (20 e 22). Ajustar aqui (e no
+        # README) quando o manifest declarar `engines`.
         node-version: ["20.x", "22.x"]
     env:
       CI: "true"
@@ -41,50 +49,102 @@ jobs:
         with:
           node-version: ${{ matrix.node-version }}
 
-      - name: Verificar ambiente Node.js
+      - name: Validar ambiente Node.js
+        # Confirma que o runtime do job é compatível com a stack documentada
+        # (Node.js 20 ou 22 LTS); falha cedo se a matriz divergir do README.
         run: |
           node --version
           npm --version
+          node -e "
+            const major = Number(process.versions.node.split('.')[0]);
+            if (![20, 22].includes(major)) {
+              console.error('Versão de Node.js não suportada: ' + process.versions.node + ' (esperado 20.x ou 22.x, ver README.md)');
+              process.exit(1);
+            }
+            console.log('Node.js ' + process.versions.node + ' compatível com a stack documentada.');
+          "
 
-      - name: Detetar manifest Node.js
-        id: manifest
+      - name: Detetar manifest e gestor de pacotes
+        id: detect
         run: |
-          if [ -f package.json ]; then
-            echo "has_manifest=true" >> "$GITHUB_OUTPUT"
-          else
+          if [ ! -f package.json ]; then
             echo "has_manifest=false" >> "$GITHUB_OUTPUT"
+            echo "manager=npm" >> "$GITHUB_OUTPUT"
             echo "::notice title=Sem testes da aplicação::O repositório ainda não tem package.json, logo não existem dependências nem suite de testes da aplicação para instalar ou executar. Este job valida apenas o workflow e o ambiente Node.js."
+            exit 0
           fi
+
+          echo "has_manifest=true" >> "$GITHUB_OUTPUT"
+
+          # Valida o JSON do manifest antes de instalar (feedback rápido).
+          node -e "JSON.parse(require('fs').readFileSync('package.json', 'utf8'))"
+
+          if [ -f pnpm-lock.yaml ]; then
+            manager=pnpm
+          elif [ -f yarn.lock ]; then
+            manager=yarn
+          else
+            manager=npm
+          fi
+          echo "manager=$manager" >> "$GITHUB_OUTPUT"
+          echo "Gestor de pacotes detetado: $manager"
 
       - name: Instalar dependências
-        if: steps.manifest.outputs.has_manifest == 'true'
+        if: steps.detect.outputs.has_manifest == 'true'
+        env:
+          MANAGER: ${{ steps.detect.outputs.manager }}
         run: |
-          if [ -f package-lock.json ]; then
-            npm ci
-          elif [ -f pnpm-lock.yaml ]; then
-            corepack enable
-            pnpm install --frozen-lockfile
-          elif [ -f yarn.lock ]; then
-            corepack enable
-            yarn install --frozen-lockfile
-          else
-            npm install --no-audit --no-fund
-          fi
+          case "$MANAGER" in
+            pnpm)
+              corepack enable
+              pnpm install --frozen-lockfile
+              ;;
+            yarn)
+              corepack enable
+              yarn install --frozen-lockfile
+              ;;
+            *)
+              if [ -f package-lock.json ]; then
+                npm ci
+              else
+                npm install --no-audit --no-fund
+              fi
+              ;;
+          esac
 
       - name: Executar testes
-        if: steps.manifest.outputs.has_manifest == 'true'
+        if: steps.detect.outputs.has_manifest == 'true'
+        env:
+          MANAGER: ${{ steps.detect.outputs.manager }}
         # Uma falha do script `test` falha o job (nunca é ignorada). Se o
-        # manifest ainda não declarar `test`, o job avisa em vez de simular
-        # uma execução de testes inexistente.
+        # manifest ainda não declarar `test`, o job avisa em vez de simular uma
+        # execução de testes inexistente.
         run: |
-          if node -e "process.exit((require('./package.json').scripts||{}).test?0:1)"; then
-            npm test
+          if node -e "const s = (require('./package.json').scripts || {}); process.exit(s.test ? 0 : 1)"; then
+            if [ "$MANAGER" = "npm" ]; then
+              npm test
+            else
+              "$MANAGER" test
+            fi
           else
             echo "::warning title=Sem script de testes::O package.json não define o script \"test\"; a suite de testes da aplicação ainda não existe."
           fi
 
       - name: Lint e typecheck (quando definidos)
-        if: steps.manifest.outputs.has_manifest == 'true'
+        if: steps.detect.outputs.has_manifest == 'true'
+        env:
+          MANAGER: ${{ steps.detect.outputs.manager }}
         run: |
-          npm run lint --if-present
-          npm run typecheck --if-present
+          run_script() {
+            if node -e "const s = (require('./package.json').scripts || {}); process.exit(s['$1'] ? 0 : 1)"; then
+              if [ "$MANAGER" = "npm" ]; then
+                npm run "$1"
+              else
+                "$MANAGER" run "$1"
+              fi
+            else
+              echo "Script \"$1\" não definido no package.json; ignorado."
+            fi
+          }
+          run_script lint
+          run_script typecheck
