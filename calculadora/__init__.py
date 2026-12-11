@@ -1,10 +1,12 @@
 """Calculadora de consola.
 
-O núcleo aritmético vive em :mod:`calculadora.operacoes` e pode ser importado
-sem qualquer interação com o utilizador.
+Pacote da aplicação: expõe o contrato das operações aritméticas
+(:mod:`calculadora.operacoes`) e a interação de consola (:mod:`calculadora.cli`).
+
+O núcleo aritmético pode ser importado sem qualquer interação com o utilizador.
 """
 
-from .operacoes import (
+from calculadora.operacoes import (
     DivisaoPorZeroError,
     Numero,
     dividir,
@@ -21,3 +23,5 @@ __all__ = [
     "multiplicar",
     "dividir",
 ]
+
+__version__ = "0.1.0"

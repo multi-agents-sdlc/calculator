@@ -1,8 +1,23 @@
 """Operações aritméticas puras da calculadora.
 
-Este módulo é independente de qualquer interface: não faz `print`, não lê
-`input` e não formata resultados. Apenas recebe operandos numéricos e devolve
-o respetivo resultado numérico.
+Este módulo centraliza o contrato público e a implementação das quatro
+operações suportadas. É independente de qualquer interface: não faz `print`,
+não lê `input` e não formata resultados. Apenas recebe operandos numéricos e
+devolve o respetivo resultado numérico.
+
+Contrato comum
+--------------
+``Numero = Union[int, float]``
+
+* Cada função recebe dois operandos numéricos (``int`` ou ``float``) e devolve
+  um ``Numero``.
+* O tipo do resultado segue a aritmética nativa do Python: ``int`` quando ambos
+  os operandos são ``int`` e o resultado é exato, ``float`` caso contrário
+  (por exemplo ``2.5 * 4`` devolve ``10.0``).
+* :func:`dividir` usa sempre divisão real (``/``) e levanta
+  :class:`DivisaoPorZeroError` quando o divisor é ``0``. Traduzir essa exceção
+  numa mensagem para o utilizador é responsabilidade da camada de consola
+  (:mod:`calculadora.cli`).
 """
 
 from __future__ import annotations
@@ -32,22 +47,22 @@ class DivisaoPorZeroError(ArithmeticError):
 
 
 def somar(a: Numero, b: Numero) -> Numero:
-    """Devolve a soma de ``a`` e ``b``."""
+    """Devolve a soma ``a + b``."""
     return a + b
 
 
 def subtrair(a: Numero, b: Numero) -> Numero:
-    """Devolve a diferença entre ``a`` e ``b``."""
+    """Devolve a diferença ``a - b``."""
     return a - b
 
 
 def multiplicar(a: Numero, b: Numero) -> Numero:
-    """Devolve o produto de ``a`` por ``b``."""
+    """Devolve o produto ``a * b``."""
     return a * b
 
 
 def dividir(a: Numero, b: Numero) -> float:
-    """Devolve o quociente real (não inteiro) de ``a`` por ``b``.
+    """Devolve o quociente real (não inteiro) ``a / b``.
 
     Levanta :class:`DivisaoPorZeroError` quando ``b`` é zero.
     """
