@@ -1,0 +1,25 @@
+{
+  "name": "calculator-api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "HTTP API for arithmetic calculations (addition, subtraction, multiplication, division)",
+  "type": "module",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test tests/",
+    "lint": "eslint .",
+    "lint:openapi": "redocly lint docs/openapi.yaml"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  },
+  "devDependencies": {
+    "@redocly/cli": "^1.34.5",
+    "eslint": "^9.18.0"
+  }
+}
