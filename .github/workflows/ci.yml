@@ -1,20 +1,90 @@
 name: CI
 
+# CI do projeto Calculator (Node.js).
+# Corre em pull requests e pushes para as branches de integração
+# (main, qa, staging).
 on:
   pull_request:
-    branches: [qa]
+    branches: [main, qa, staging]
   push:
-    branches: [qa]
+    branches: [main, qa, staging]
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
+    name: Node.js ${{ matrix.node-version }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # Ainda não existe package.json/engines no repositório, por isso o CI
+        # fixa as versões LTS suportadas. Ajustar aqui quando o manifest
+        # declarar `engines`.
+        node-version: ["20.x", "22.x"]
+    env:
+      CI: "true"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Checkout
+        uses: actions/checkout@v4
         with:
-          python-version: "3.10"
-      - run: python -m unittest discover -s tests
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+
+      - name: Verificar ambiente Node.js
+        run: |
+          node --version
+          npm --version
+
+      - name: Detetar manifest Node.js
+        id: manifest
+        run: |
+          if [ -f package.json ]; then
+            echo "has_manifest=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_manifest=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Sem testes da aplicação::O repositório ainda não tem package.json, logo não existem dependências nem suite de testes da aplicação para instalar ou executar. Este job valida apenas o workflow e o ambiente Node.js."
+          fi
+
+      - name: Instalar dependências
+        if: steps.manifest.outputs.has_manifest == 'true'
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          elif [ -f pnpm-lock.yaml ]; then
+            corepack enable
+            pnpm install --frozen-lockfile
+          elif [ -f yarn.lock ]; then
+            corepack enable
+            yarn install --frozen-lockfile
+          else
+            npm install --no-audit --no-fund
+          fi
+
+      - name: Executar testes
+        if: steps.manifest.outputs.has_manifest == 'true'
+        # Uma falha do script `test` falha o job (nunca é ignorada). Se o
+        # manifest ainda não declarar `test`, o job avisa em vez de simular
+        # uma execução de testes inexistente.
+        run: |
+          if node -e "process.exit((require('./package.json').scripts||{}).test?0:1)"; then
+            npm test
+          else
+            echo "::warning title=Sem script de testes::O package.json não define o script \"test\"; a suite de testes da aplicação ainda não existe."
+          fi
+
+      - name: Lint e typecheck (quando definidos)
+        if: steps.manifest.outputs.has_manifest == 'true'
+        run: |
+          npm run lint --if-present
+          npm run typecheck --if-present
