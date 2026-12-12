@@ -31,13 +31,14 @@ O comando de arranque deve ser documentado no `composer.json` (ex.: script
 
 Workflow: [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
 
-- Dispara em `pull_request` e `push` para `main`, `qa` e `staging`.
+- Dispara em `pull_request` e `push` para `main`, `qa` e `staging`; inclui
+  `workflow_dispatch` para reexecutar o pipeline manualmente.
 - Corre em `ubuntu-latest` com PHP 8.1, 8.2 e 8.3 (matriz), Composer 2 e as
   extensões `mbstring`, `curl` e `json`.
 - Passos, por versão da matriz:
   1. **Validar sintaxe PHP** (`php -l`) em todos os ficheiros `.php` fora de
-     `vendor/`; se ainda não existirem ficheiros PHP, o passo emite um aviso e
-     passa (o ambiente PHP é sempre verificado).
+     `vendor/` (raiz ou aninhado); se ainda não existirem ficheiros PHP, o passo
+     emite um aviso e passa (o ambiente PHP é sempre verificado).
   2. **Sem `composer.json`**: o job valida o workflow e o ambiente PHP e assinala
      explicitamente que ainda não existem testes da aplicação.
   3. **Com `composer.json`**: `composer validate`, instalação de dependências
@@ -47,5 +48,8 @@ Workflow: [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
      ignoradas.
   4. **Lint/análise estática** corre apenas quando o `composer.json` define os
      scripts `lint`, `analyse`, `stan` ou `cs`.
+  5. **Resumo do CI** (sempre executado) publica no job summary a versão de PHP,
+     os comandos de instalação e teste usados e a presença de
+     `composer.json`/`composer.lock`.
 - Permissões mínimas (`contents: read`), credenciais não persistidas no checkout
   e cancelamento de execuções antigas da mesma ref (`concurrency`).
