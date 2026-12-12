@@ -6,13 +6,15 @@ name: CI
 # User Story de origem identifica explicitamente PHP ("API de calculadora em
 # PHP"), pelo que o CI é definido para essa stack.
 #
-# Corre em pull requests e pushes para as branches de integração
-# (main, qa, staging).
+# Corre em pull requests para as branches de integração e em pushes para as
+# branches de integração (main, qa, staging). O `workflow_dispatch` permite
+# reexecutar o pipeline manualmente para diagnosticar o ambiente.
 on:
   pull_request:
     branches: [main, qa, staging]
   push:
     branches: [main, qa, staging]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -82,7 +84,8 @@ jobs:
         run: |
           # Válido mesmo sem composer.json: garante que qualquer ficheiro PHP
           # commitado é sintaticamente válido em todas as versões da matriz.
-          mapfile -d '' files < <(find . -path ./vendor -prune -o -name '*.php' -print0)
+          # Qualquer diretório `vendor` (na raiz ou aninhado) é ignorado.
+          mapfile -d '' files < <(find . -name vendor -prune -o -name '*.php' -print0)
           if [ "${#files[@]}" -eq 0 ]; then
             echo "::notice title=Sem código PHP::O repositório ainda não contém ficheiros PHP para validar."
             exit 0
@@ -132,3 +135,28 @@ jobs:
               composer "$script"
             fi
           done
+
+      - name: Resumo do CI
+        if: always()
+        env:
+          HAS_MANIFEST: ${{ steps.manifest.outputs.has_manifest }}
+          HAS_LOCK: ${{ steps.manifest.outputs.has_lock }}
+          PHP_VERSION: ${{ matrix.php-version }}
+        run: |
+          {
+            echo "### CI Calculator (PHP ${PHP_VERSION})"
+            echo ""
+            echo "| Item | Valor |"
+            echo "| --- | --- |"
+            echo "| Stack | PHP ${PHP_VERSION} + Composer 2 |"
+            echo "| Instalação | composer install (ou composer update se não houver lockfile) |"
+            echo "| Testes | script \`test\` do Composer, \`vendor/bin/phpunit\` ou \`vendor/bin/pest\` |"
+            echo "| composer.json | ${HAS_MANIFEST} |"
+            echo "| composer.lock | ${HAS_LOCK} |"
+            echo ""
+            if [ "${HAS_MANIFEST}" != "true" ]; then
+              echo "> Aviso: o repositório ainda não tem \`composer.json\`, portanto não existem"
+              echo "> dependências nem suite de testes da aplicação. Este run valida apenas o"
+              echo "> workflow, o ambiente PHP e a sintaxe dos ficheiros PHP existentes."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
