@@ -31,24 +31,30 @@ O comando de arranque deve ser documentado no `composer.json` (ex.: script
 
 Workflow: [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
 
-- Dispara em `pull_request` para `main`, `qa` e `staging`, e em `push` para as
-  mesmas branches (`main` principal, `qa`, `staging`).
-- Corre em `ubuntu-latest` com PHP 8.1, 8.2 e 8.3 (matriz), Composer 2 e as
-  extensões `mbstring`, `curl` e `json`.
+- Dispara em `pull_request` para `main`, `qa` e `staging`, em `push` para as
+  mesmas branches (`main` principal, `qa`, `staging`) e em `workflow_dispatch`
+  (execução manual, útil para comprovar o CI enquanto não existe código).
+- Corre em `ubuntu-latest` com PHP 8.1, 8.2 e 8.3 (matriz), Composer 2, cache de
+  pacotes Composer e as extensões `mbstring`, `curl` e `json`.
 - Passos, por versão da matriz:
-  1. **Validar sintaxe PHP** (`php -l`) em todos os ficheiros `.php` fora de
+  1. **Verificar ambiente**: `php --version`, `composer --version` e presença das
+     extensões `json` e `mbstring`.
+  2. **Validar sintaxe PHP** (`php -l`) em todos os ficheiros `.php` fora de
      `vendor/`; se ainda não existirem ficheiros PHP, o passo emite um aviso e
      passa (o ambiente PHP é sempre verificado).
-  2. **Sem `composer.json`**: o job valida o workflow e o ambiente PHP e assinala
+  3. **Sem `composer.json`**: o job valida o workflow e o ambiente PHP e assinala
      explicitamente que ainda não existem testes da aplicação.
-  3. **Com `composer.json`**: `composer validate`, instalação de dependências
+  4. **Com `composer.json`**: `composer validate`, instalação de dependências
      (`composer install` com `composer.lock`, ou `composer update` com aviso
      quando não há lockfile) e execução da suite — script `test` do Composer, ou
      `vendor/bin/phpunit`, `vendor/bin/pest`, ou `phpunit` no `PATH`. Falhas de
      teste falham o job; não são ignoradas. Se existir configuração de testes
      (`phpunit.xml`, `phpunit.xml.dist` ou `pest.php`) mas nenhum runner
      disponível, o job falha em vez de passar silenciosamente.
-  4. **Lint/análise estática** corre apenas quando o `composer.json` define os
+  5. **Lint/análise estática** corre apenas quando o `composer.json` define os
      scripts `lint`, `analyse`, `stan` ou `cs`.
+  6. **Resumo**: publica no *job summary* o que foi efetivamente comprovado,
+     incluindo se já existem testes da aplicação ou apenas validação do workflow
+     e do ambiente PHP.
 - Permissões mínimas (`contents: read`), credenciais não persistidas no checkout
   e cancelamento de execuções antigas da mesma ref (`concurrency`).

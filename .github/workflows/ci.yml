@@ -7,12 +7,14 @@ name: CI
 # PHP"), pelo que o CI é definido para essa stack.
 #
 # Corre em pull requests para as branches de integração e em pushes para as
-# mesmas branches (main = principal, qa, staging).
+# mesmas branches (main = principal, qa, staging). `workflow_dispatch` permite
+# correr o CI manualmente para comprovar o workflow antes de existir código.
 on:
   pull_request:
     branches: [main, qa, staging]
   push:
     branches: [main, qa, staging]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -52,6 +54,9 @@ jobs:
           # Extensões necessárias para um serviço HTTP que serializa JSON.
           extensions: mbstring, curl, json
           tools: composer:v2
+          # Reutiliza a cache de pacotes Composer entre execuções. Sem
+          # composer.lock a chave é derivada do composer.json.
+          cache: composer
           coverage: none
 
       - name: Verificar ambiente PHP
@@ -145,3 +150,28 @@ jobs:
               composer "$script"
             fi
           done
+
+      - name: Resumo
+        if: always()
+        run: |
+          # Registo explícito do que este job comprovou, para não dar a impressão
+          # de que existem testes da aplicação executados quando ainda não existem.
+          manifest="${{ steps.manifest.outputs.has_manifest }}"
+          if [ "$manifest" = "true" ]; then
+            manifest_txt="encontrado (composer.json validado e dependências instaladas)"
+          else
+            manifest_txt="ausente — sem dependências nem suite de testes da aplicação"
+          fi
+
+          {
+            echo "### CI PHP ${{ matrix.php-version }}"
+            echo ""
+            echo "- Composer manifest: $manifest_txt"
+            echo "- Validação de sintaxe (\`php -l\`): executada sobre os ficheiros PHP presentes"
+            echo ""
+            if [ "$manifest" = "true" ]; then
+              echo "Os testes da aplicação foram executados no passo \"Executar testes\"; uma falha falha o job."
+            else
+              echo "**Ainda não existem testes da aplicação neste repositório.** Este job comprova apenas o workflow e o ambiente PHP."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
