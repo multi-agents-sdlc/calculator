@@ -6,8 +6,8 @@ name: CI
 # User Story de origem identifica explicitamente PHP ("API de calculadora em
 # PHP"), pelo que o CI é definido para essa stack.
 #
-# Corre em pull requests e pushes para as branches de integração
-# (main, qa, staging).
+# Corre em pull requests para as branches de integração e em pushes para as
+# mesmas branches (main = principal, qa, staging).
 on:
   pull_request:
     branches: [main, qa, staging]
@@ -78,7 +78,6 @@ jobs:
           fi
 
       - name: Validar sintaxe PHP (php -l)
-        id: syntax
         run: |
           # Válido mesmo sem composer.json: garante que qualquer ficheiro PHP
           # commitado é sintaticamente válido em todas as versões da matriz.
@@ -111,23 +110,37 @@ jobs:
         if: steps.manifest.outputs.has_manifest == 'true'
         # Uma falha da suite falha o job (nunca é ignorada). Se o manifest ainda
         # não declarar testes, o job avisa em vez de simular uma execução
-        # inexistente.
+        # inexistente. Se existir configuração de testes mas nenhum runner, o
+        # job falha para não deixar passar uma suite silenciosamente ignorada.
         run: |
-          if php -r '$c = json_decode(file_get_contents("composer.json"), true) ?: []; exit(isset($c["scripts"]["test"]) ? 0 : 1);'; then
+          has_script() {
+            php -r '$c = json_decode(file_get_contents("composer.json"), true) ?: []; exit(isset($c["scripts"][$argv[1]]) ? 0 : 1);' "$1"
+          }
+
+          if has_script test; then
             composer test
           elif [ -x vendor/bin/phpunit ]; then
             vendor/bin/phpunit
           elif [ -x vendor/bin/pest ]; then
             vendor/bin/pest
+          elif command -v phpunit >/dev/null 2>&1; then
+            phpunit
+          elif [ -f phpunit.xml ] || [ -f phpunit.xml.dist ] || [ -f pest.php ]; then
+            echo "::error title=Suite de testes não executável::Existe configuração de testes (phpunit.xml, phpunit.xml.dist ou pest.php) mas nenhum runner está disponível. Declara o script \"test\" no composer.json ou instala o runner como dependência de desenvolvimento."
+            exit 1
           else
-            echo "::warning title=Sem suite de testes::O composer.json não define o script \"test\" e não existe vendor/bin/phpunit nem vendor/bin/pest; a suite de testes da aplicação ainda não existe."
+            echo "::warning title=Sem suite de testes::O composer.json não define o script \"test\" e não existe runner nem configuração de testes; a suite de testes da aplicação ainda não existe."
           fi
 
       - name: Lint e análise estática (quando definidos)
         if: steps.manifest.outputs.has_manifest == 'true'
         run: |
+          has_script() {
+            php -r '$c = json_decode(file_get_contents("composer.json"), true) ?: []; exit(isset($c["scripts"][$argv[1]]) ? 0 : 1);' "$1"
+          }
+
           for script in lint analyse stan cs; do
-            if php -r '$c = json_decode(file_get_contents("composer.json"), true) ?: []; exit(isset($c["scripts"][$argv[1]]) ? 0 : 1);' "$script"; then
+            if has_script "$script"; then
               echo "A correr: composer $script"
               composer "$script"
             fi
