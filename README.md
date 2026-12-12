@@ -1,36 +1,51 @@
 # calculator
 
-API HTTP de calculadora (adição, subtração, multiplicação e divisão) em Node.js.
+API HTTP de calculadora (adição, subtração, multiplicação e divisão) em **PHP**.
 
 ## Stack e versões
 
-- Runtime: **Node.js** (LTS 20 ou 22)
-- Gestor de pacotes: **npm** (lockfile `package-lock.json`); `pnpm` e `yarn` também são
-  detetados pelo CI caso esses lockfiles existam.
+- Runtime: **PHP 8.1+** (a User Story de origem exige PHP 8.1 ou superior).
+- Gestor de dependências: **Composer 2** (`composer.json` e `composer.lock`).
+- Testes: `phpunit`/`pest` ou um script `test` declarado no `composer.json`.
 
-O repositório ainda não contém `package.json`, código-fonte nem suite de testes da
-aplicação. Quando forem adicionados, o CI passa automaticamente a instalar as
-dependências e a executar os scripts `test`, `lint` e `typecheck` definidos no manifest.
+> **Nota de histórico:** versões anteriores deste README e do workflow de CI
+> descreviam uma stack Node.js. A User Story de origem identifica explicitamente
+> PHP ("API de calculadora em PHP"), pelo que o CI foi reescrito para essa stack;
+> o workflow Node.js era CI incompatível e foi substituído.
+
+O repositório ainda não contém `composer.json`, código-fonte nem suite de testes da
+aplicação. Quando forem adicionados, o CI passa automaticamente a validar o
+manifest, instalar as dependências e executar os testes.
 
 ## Arranque local (quando a aplicação existir)
 
 ```bash
-npm install
-npm start   # arranca o serviço e expõe GET /health
+composer install
+php -S localhost:8080 -t public   # expõe GET /health e POST /api/v1/calculate
 ```
 
-O comando de arranque deve ser declarado no script `start` do `package.json`.
+O comando de arranque deve ser documentado no `composer.json` (ex.: script
+`start`) ou num README específico da aplicação.
 
 ## CI
 
 Workflow: [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
 
 - Dispara em `pull_request` e `push` para `main`, `qa` e `staging`.
-- Corre em `ubuntu-latest` com Node.js 20 e 22 (matriz).
-- Sem `package.json`: valida apenas o workflow e o ambiente Node.js e assinala
-  explicitamente que ainda não existem testes da aplicação.
-- Com `package.json`: instala dependências com o gestor correspondente ao lockfile
-  (`npm ci` / `pnpm install --frozen-lockfile` / `yarn install --frozen-lockfile`,
-  ou `npm install` se não houver lockfile) e executa `npm test`. Falhas de teste
-  falham o job; não são ignoradas.
-- Permissões mínimas (`contents: read`) e credenciais não persistidas no checkout.
+- Corre em `ubuntu-latest` com PHP 8.1, 8.2 e 8.3 (matriz), Composer 2 e as
+  extensões `mbstring`, `curl` e `json`.
+- Passos, por versão da matriz:
+  1. **Validar sintaxe PHP** (`php -l`) em todos os ficheiros `.php` fora de
+     `vendor/`; se ainda não existirem ficheiros PHP, o passo emite um aviso e
+     passa (o ambiente PHP é sempre verificado).
+  2. **Sem `composer.json`**: o job valida o workflow e o ambiente PHP e assinala
+     explicitamente que ainda não existem testes da aplicação.
+  3. **Com `composer.json`**: `composer validate`, instalação de dependências
+     (`composer install` com `composer.lock`, ou `composer update` com aviso
+     quando não há lockfile) e execução da suite — script `test` do Composer, ou
+     `vendor/bin/phpunit`/`vendor/bin/pest`. Falhas de teste falham o job; não são
+     ignoradas.
+  4. **Lint/análise estática** corre apenas quando o `composer.json` define os
+     scripts `lint`, `analyse`, `stan` ou `cs`.
+- Permissões mínimas (`contents: read`), credenciais não persistidas no checkout
+  e cancelamento de execuções antigas da mesma ref (`concurrency`).

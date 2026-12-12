@@ -1,6 +1,11 @@
 name: CI
 
-# CI do projeto Calculator (Node.js).
+# CI do projeto Calculator (API HTTP de calculadora em PHP 8.1+ com Composer).
+#
+# NOTA: este workflow substitui o anterior, que assumia uma stack Node.js. A
+# User Story de origem identifica explicitamente PHP ("API de calculadora em
+# PHP"), pelo que o CI é definido para essa stack.
+#
 # Corre em pull requests e pushes para as branches de integração
 # (main, qa, staging).
 on:
@@ -17,74 +22,113 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
-    name: Node.js ${{ matrix.node-version }}
+  ci:
+    name: PHP ${{ matrix.php-version }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        # Ainda não existe package.json/engines no repositório, por isso o CI
-        # fixa as versões LTS suportadas. Ajustar aqui quando o manifest
-        # declarar `engines`.
-        node-version: ["20.x", "22.x"]
+        # A User Story exige PHP 8.1+. Enquanto o repositório não tiver
+        # composer.json com `require.php`/`config.platform`, o CI fixa aqui a
+        # versão mínima suportada e as estáveis seguintes. Ajustar quando o
+        # manifest declarar a versão.
+        php-version: ["8.1", "8.2", "8.3"]
     env:
       CI: "true"
+      COMPOSER_NO_INTERACTION: "1"
+      COMPOSER_ALLOW_SUPERUSER: "1"
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
           persist-credentials: false
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
         with:
-          node-version: ${{ matrix.node-version }}
+          php-version: ${{ matrix.php-version }}
+          # Extensões necessárias para um serviço HTTP que serializa JSON.
+          extensions: mbstring, curl, json
+          tools: composer:v2
+          coverage: none
 
-      - name: Verificar ambiente Node.js
+      - name: Verificar ambiente PHP
         run: |
-          node --version
-          npm --version
+          php --version
+          composer --version
+          php -r 'echo "ext-json: ", extension_loaded("json") ? "ok" : "missing", PHP_EOL;'
+          php -r 'echo "ext-mbstring: ", extension_loaded("mbstring") ? "ok" : "missing", PHP_EOL;'
 
-      - name: Detetar manifest Node.js
+      - name: Detetar manifest Composer
         id: manifest
         run: |
-          if [ -f package.json ]; then
+          if [ -f composer.json ]; then
             echo "has_manifest=true" >> "$GITHUB_OUTPUT"
           else
             echo "has_manifest=false" >> "$GITHUB_OUTPUT"
-            echo "::notice title=Sem testes da aplicação::O repositório ainda não tem package.json, logo não existem dependências nem suite de testes da aplicação para instalar ou executar. Este job valida apenas o workflow e o ambiente Node.js."
+            echo "::notice title=Sem testes da aplicação::O repositório ainda não tem composer.json, logo não existem dependências nem suite de testes da aplicação para instalar ou executar. Este job valida apenas o workflow, o ambiente PHP e a sintaxe dos ficheiros PHP existentes."
           fi
+
+          if [ -f composer.lock ]; then
+            echo "has_lock=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_lock=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Validar sintaxe PHP (php -l)
+        id: syntax
+        run: |
+          # Válido mesmo sem composer.json: garante que qualquer ficheiro PHP
+          # commitado é sintaticamente válido em todas as versões da matriz.
+          mapfile -d '' files < <(find . -path ./vendor -prune -o -name '*.php' -print0)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "::notice title=Sem código PHP::O repositório ainda não contém ficheiros PHP para validar."
+            exit 0
+          fi
+          status=0
+          for file in "${files[@]}"; do
+            php -l "$file" || status=1
+          done
+          exit "$status"
+
+      - name: Validar composer.json
+        if: steps.manifest.outputs.has_manifest == 'true'
+        run: composer validate --no-check-publish
 
       - name: Instalar dependências
         if: steps.manifest.outputs.has_manifest == 'true'
         run: |
-          if [ -f package-lock.json ]; then
-            npm ci
-          elif [ -f pnpm-lock.yaml ]; then
-            corepack enable
-            pnpm install --frozen-lockfile
-          elif [ -f yarn.lock ]; then
-            corepack enable
-            yarn install --frozen-lockfile
+          if [ "${{ steps.manifest.outputs.has_lock }}" = "true" ]; then
+            composer install --prefer-dist --no-progress
           else
-            npm install --no-audit --no-fund
+            echo "::warning title=Sem composer.lock::A instalar dependências sem lockfile. O composer.lock deve ser commitado para builds reproduzíveis."
+            composer update --prefer-dist --no-progress
           fi
 
       - name: Executar testes
         if: steps.manifest.outputs.has_manifest == 'true'
-        # Uma falha do script `test` falha o job (nunca é ignorada). Se o
-        # manifest ainda não declarar `test`, o job avisa em vez de simular
-        # uma execução de testes inexistente.
+        # Uma falha da suite falha o job (nunca é ignorada). Se o manifest ainda
+        # não declarar testes, o job avisa em vez de simular uma execução
+        # inexistente.
         run: |
-          if node -e "process.exit((require('./package.json').scripts||{}).test?0:1)"; then
-            npm test
+          if php -r '$c = json_decode(file_get_contents("composer.json"), true) ?: []; exit(isset($c["scripts"]["test"]) ? 0 : 1);'; then
+            composer test
+          elif [ -x vendor/bin/phpunit ]; then
+            vendor/bin/phpunit
+          elif [ -x vendor/bin/pest ]; then
+            vendor/bin/pest
           else
-            echo "::warning title=Sem script de testes::O package.json não define o script \"test\"; a suite de testes da aplicação ainda não existe."
+            echo "::warning title=Sem suite de testes::O composer.json não define o script \"test\" e não existe vendor/bin/phpunit nem vendor/bin/pest; a suite de testes da aplicação ainda não existe."
           fi
 
-      - name: Lint e typecheck (quando definidos)
+      - name: Lint e análise estática (quando definidos)
         if: steps.manifest.outputs.has_manifest == 'true'
         run: |
-          npm run lint --if-present
-          npm run typecheck --if-present
+          for script in lint analyse stan cs; do
+            if php -r '$c = json_decode(file_get_contents("composer.json"), true) ?: []; exit(isset($c["scripts"][$argv[1]]) ? 0 : 1);' "$script"; then
+              echo "A correr: composer $script"
+              composer "$script"
+            fi
+          done
