@@ -1,0 +1,366 @@
+openapi: 3.0.3
+
+info:
+  title: Calculator API
+  version: 1.0.0
+  description: |
+    Contrato HTTP da API de calculadora: operações aritméticas binárias
+    (`add`, `subtract`, `multiply` e `divide`) expostas por um único endpoint.
+
+    ## Âmbito deste documento
+    Este ficheiro é a fonte de verdade do contrato consumido pelos clientes.
+    A implementação do servidor deve seguir o que aqui está descrito; alterações
+    incompatíveis obrigam a uma nova versão do caminho (`/api/v1` -> `/api/v2`).
+
+    ## Autenticação
+    Nesta fase **não existe requisito de autenticação**: o endpoint responde a
+    pedidos sem credenciais e não devolve `401`. Quando esse requisito for
+    introduzido, os pedidos sem credenciais devem passar a devolver
+    `401 Unauthorized` com o mesmo envelope de erro (`ErrorResponse`) e o código
+    `UNAUTHENTICATED`; até lá, `401` não é uma resposta possível.
+
+    ## Precisão numérica
+    - Operandos e resultados são `double` IEEE-754 de 64 bits.
+    - Resultados nunca são `NaN` nem `Infinity`. Operações cujo resultado não
+      seja representável como número finito (ex.: overflow em `multiply`) são
+      rejeitadas com `422` e o código `NUMERIC_OVERFLOW`.
+    - Clientes devem comparar o resultado com a tolerância documentada:
+      `|servidor - esperado| <= 1e-12 * max(1, |esperado|)`.
+
+    ## Idempotência e efeitos colaterais
+    O cálculo é uma função pura do payload: não cria, altera nem apaga estado.
+    Reenviar o mesmo payload produz a mesma resposta (mesmo `200` e mesmo
+    `result`, ou o mesmo erro com o mesmo `code`). Não é necessário
+    `Idempotency-Key`.
+
+servers:
+  - url: /
+    description: |
+      Servidor relativo ao host onde a API está publicada. Em desenvolvimento o
+      arranque documentado no README expõe `http://localhost:8080`.
+
+# Sem requisito de autenticação nesta fase (ver secção "Autenticação" acima).
+security: []
+
+tags:
+  - name: Calculator
+    description: Operações aritméticas binárias sobre dois operandos numéricos finitos.
+
+paths:
+  /api/v1/calculate:
+    post:
+      tags:
+        - Calculator
+      operationId: calculate
+      summary: Executa uma operação aritmética binária
+      description: |
+        Aplica `operation` aos dois elementos de `operands` e devolve o resultado.
+
+        Regras:
+        - `operation` está limitada ao enum `add`, `subtract`, `multiply` e
+          `divide`.
+        - `operands` tem **exatamente dois** números finitos:
+          `operands[0]` é o primeiro operando e `operands[1]` é o segundo
+          (divisor, no caso de `divide`).
+        - Campos desconhecidos no payload são rejeitados com `400`.
+        - A operação é determinística e sem efeitos colaterais: o mesmo payload
+          devolve a mesma resposta.
+
+        Erros:
+        - `400` (`VALIDATION_ERROR`) para operação desconhecida, operandos em
+          falta, quantidade de operandos diferente de dois, valores não
+          numéricos ou não finitos, ou campos desconhecidos. `details` identifica
+          cada campo inválido com um JSON Pointer.
+        - `422` (`DIVISION_BY_ZERO`) quando `operation` é `divide` e o divisor é
+          `0`. A resposta não contém qualquer campo `result`.
+        - `422` (`NUMERIC_OVERFLOW`) quando o resultado exato não é
+          representável como `double` finito.
+        - `500` (`INTERNAL_ERROR`) para falhas inesperadas do servidor; a API
+          mantém-se operacional para pedidos seguintes.
+
+        Reenvio do mesmo payload devolve exatamente a mesma resposta.
+      requestBody:
+        required: true
+        description: |
+          Operação a executar e os dois operandos. Apenas payloads válidos são
+          exemplificados aqui; os payloads inválidos (e o `field` esperado em
+          `details`) estão documentados na resposta `400`.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CalculateRequest'
+            examples:
+              add:
+                summary: Adição (2 + 3)
+                value:
+                  operation: add
+                  operands: [2, 3]
+              subtract:
+                summary: Subtração (5 - 3)
+                value:
+                  operation: subtract
+                  operands: [5, 3]
+              multiply:
+                summary: Multiplicação (4 * 3)
+                value:
+                  operation: multiply
+                  operands: [4, 3]
+              divide:
+                summary: Divisão (10 / 2)
+                value:
+                  operation: divide
+                  operands: [10, 2]
+              decimals:
+                summary: Adição com decimais (0.1 + 0.2)
+                value:
+                  operation: add
+                  operands: [0.1, 0.2]
+      responses:
+        '200':
+          description: Operação executada com sucesso; `result` é o valor numérico finito.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalculateResponse'
+              examples:
+                add:
+                  summary: add 2 + 3 = 5
+                  value:
+                    result: 5
+                subtract:
+                  summary: subtract 5 - 3 = 2
+                  value:
+                    result: 2
+                multiply:
+                  summary: multiply 4 * 3 = 12
+                  value:
+                    result: 12
+                divide:
+                  summary: divide 10 / 2 = 5
+                  value:
+                    result: 5
+                decimals:
+                  summary: add 0.1 + 0.2 (dentro da tolerância documentada)
+                  value:
+                    result: 0.30000000000000004
+        '400':
+          description: |
+            Pedido inválido (`VALIDATION_ERROR`). `details` identifica cada campo
+            inválido com um JSON Pointer (RFC 6901).
+
+            Payloads inválidos documentados e o `field` esperado em `details`:
+
+            | Payload inválido | `details[].field` |
+            | --- | --- |
+            | `{"operation": "modulo", "operands": [10, 3]}` (operação desconhecida) | `/operation` |
+            | `{"operands": [2, 3]}` (operação em falta) | `/operation` |
+            | `{"operation": "add"}` (operandos em falta) | `/operands` |
+            | `{"operation": "add", "operands": [2]}` (quantidade diferente de dois) | `/operands` |
+            | `{"operation": "add", "operands": [2, "três"]}` (operando não numérico) | `/operands/1` |
+            | `{"operation": "add", "operands": [2, 3], "extra": true}` (campo desconhecido) | `/extra` |
+
+            Um pedido pode devolver mais do que um item em `details` quando tem
+            várias violações.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                invalidOperation:
+                  summary: Operação fora do enum
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: 'O pedido não é válido.'
+                      details:
+                        - field: /operation
+                          message: 'Valor deve ser um de: add, subtract, multiply, divide.'
+                invalidOperandCount:
+                  summary: Apenas um operando
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: 'O pedido não é válido.'
+                      details:
+                        - field: /operands
+                          message: 'São necessários exatamente dois operandos.'
+                invalidOperandType:
+                  summary: Operando não numérico
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: 'O pedido não é válido.'
+                      details:
+                        - field: /operands/1
+                          message: 'O operando deve ser um número finito.'
+                missingOperation:
+                  summary: Operação em falta
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: 'O pedido não é válido.'
+                      details:
+                        - field: /operation
+                          message: 'Campo obrigatório em falta.'
+        '422':
+          description: |
+            Operação compreendida mas não executável (`DIVISION_BY_ZERO` ou
+            `NUMERIC_OVERFLOW`). A resposta de erro não contém `result` e a API
+            mantém-se operacional para pedidos seguintes.
+
+            Exemplo de pedido que produz `DIVISION_BY_ZERO`:
+            `{"operation": "divide", "operands": [10, 0]}`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                divisionByZero:
+                  summary: divide 10 / 0
+                  value:
+                    error:
+                      code: DIVISION_BY_ZERO
+                      message: 'Divisão por zero não é permitida.'
+                numericOverflow:
+                  summary: Resultado não representável como double finito
+                  value:
+                    error:
+                      code: NUMERIC_OVERFLOW
+                      message: 'O resultado não é representável como número finito.'
+        '500':
+          description: |
+            Falha interna inesperada (`INTERNAL_ERROR`). A mensagem não expõe
+            detalhes internos nem stack traces.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                internalError:
+                  summary: Falha interna
+                  value:
+                    error:
+                      code: INTERNAL_ERROR
+                      message: 'Erro interno inesperado.'
+
+components:
+  schemas:
+    Operation:
+      type: string
+      description: Operação aritmética a executar.
+      enum:
+        - add
+        - subtract
+        - multiply
+        - divide
+      example: add
+
+    Operand:
+      type: number
+      format: double
+      description: |
+        Número finito (`double` IEEE-754). Não são aceites `NaN` nem
+        `Infinity`: valores não numéricos ou não finitos resultam em `400`
+        (`VALIDATION_ERROR`) com o JSON Pointer do operando em `details`.
+      example: 2
+
+    CalculateRequest:
+      type: object
+      additionalProperties: false
+      description: |
+        Payload do pedido de cálculo: a operação, limitada ao enum, e exatamente
+        dois operandos numéricos finitos. Campos desconhecidos são rejeitados.
+      required:
+        - operation
+        - operands
+      properties:
+        operation:
+          $ref: '#/components/schemas/Operation'
+        operands:
+          type: array
+          description: |
+            Exatamente dois operandos: `operands[0]` e `operands[1]`. Em
+            `divide`, `operands[1]` é o divisor.
+          minItems: 2
+          maxItems: 2
+          items:
+            $ref: '#/components/schemas/Operand'
+      example:
+        operation: add
+        operands: [2, 3]
+
+    CalculateResponse:
+      type: object
+      additionalProperties: false
+      description: |
+        Resposta de sucesso. `result` é sempre um número finito (nunca `NaN`
+        nem `Infinity`) e deve ser comparado pelo cliente com a tolerância
+        documentada: `|servidor - esperado| <= 1e-12 * max(1, |esperado|)`.
+      required:
+        - result
+      properties:
+        result:
+          type: number
+          format: double
+          description: Resultado numérico finito da operação.
+          example: 5
+
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      description: |
+        Envelope de erro comum a todas as falhas (`400`, `422` e `500`), bem
+        como ao futuro `401`. Nunca contém `result` nem detalhes internos.
+      required:
+        - error
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required:
+            - code
+            - message
+          properties:
+            code:
+              type: string
+              description: |
+                Código de erro estável, seguro para clientes programarem sobre
+                ele. `UNAUTHENTICATED` só é usado quando a autenticação for
+                introduzida numa fase futura.
+              enum:
+                - VALIDATION_ERROR
+                - DIVISION_BY_ZERO
+                - NUMERIC_OVERFLOW
+                - INTERNAL_ERROR
+                - UNAUTHENTICATED
+              example: DIVISION_BY_ZERO
+            message:
+              type: string
+              description: Mensagem legível, sem detalhes internos nem segredos.
+              example: 'Divisão por zero não é permitida.'
+            details:
+              type: array
+              description: |
+                Lista de violações de validação. Presente apenas em erros
+                `VALIDATION_ERROR`; cada item identifica um campo do pedido.
+              items:
+                type: object
+                additionalProperties: false
+                required:
+                  - field
+                  - message
+                properties:
+                  field:
+                    type: string
+                    description: |
+                      JSON Pointer (RFC 6901) para o campo inválido no payload,
+                      por exemplo `/operation`, `/operands` ou `/operands/1`.
+                    example: /operands/1
+                  message:
+                    type: string
+                    description: Descrição da violação para esse campo.
+                    example: 'O operando deve ser um número finito.'
+      example:
+        error:
+          code: DIVISION_BY_ZERO
+          message: 'Divisão por zero não é permitida.'

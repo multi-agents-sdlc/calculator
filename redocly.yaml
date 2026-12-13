@@ -1,0 +1,28 @@
+# Configuração do linter de OpenAPI (Redocly CLI) usada localmente e para
+# verificar o contrato antes de qualquer alteração que o consuma.
+#
+#   npm exec --yes --package=@redocly/cli@2 -- redocly lint openapi/openapi.yaml
+#
+# O ruleset `recommended` garante que exemplos são validados contra os schemas
+# (`no-invalid-media-type-examples`), que cada operação tem `operationId`,
+# `summary` e pelo menos uma resposta `2xx`/`4xx`, e que não existem componentes
+# ou parâmetros não usados.
+extends:
+  - recommended
+
+rules:
+  # O contrato é a fonte de verdade do consumo: exemplos inválidos e operações
+  # sem identificação tornam-se erros (e não avisos).
+  no-invalid-media-type-examples: error
+  no-invalid-schema-examples: error
+  operation-operationId: error
+  operation-summary: error
+  operation-4xx-response: error
+  no-unused-components: error
+  # Sem requisito de autenticação nesta fase; os servidores documentados são
+  # relativos ao host da aplicação, nunca `example.com`.
+  security-defined: error
+  no-server-example.com: error
+  # A licença do projeto não é definida pelo contrato HTTP.
+  info-license: off
+  info-license-strict: off
