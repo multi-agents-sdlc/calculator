@@ -1,0 +1,37 @@
+{
+    "name": "calculator/api",
+    "description": "API HTTP de calculadora com as quatro operações aritméticas básicas (contrato OpenAPI 3.0 + esqueleto do serviço).",
+    "type": "project",
+    "license": "proprietary",
+    "require": {
+        "php": ">=8.1",
+        "ext-json": "*"
+    },
+    "require-dev": {
+        "cebe/php-openapi": "^1.7",
+        "phpunit/phpunit": "^10.5"
+    },
+    "autoload": {
+        "psr-4": {
+            "Calculator\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Calculator\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "start": "php -S localhost:8080 -t public public/index.php",
+        "test": "phpunit",
+        "openapi:lint": "php tools/validate-openapi.php openapi/calculator-api.yaml",
+        "lint": "@openapi:lint",
+        "check": [
+            "@openapi:lint",
+            "@test"
+        ]
+    },
+    "config": {
+        "sort-packages": true
+    }
+}

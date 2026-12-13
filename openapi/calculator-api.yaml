@@ -1,0 +1,414 @@
+openapi: 3.0.3
+
+info:
+  title: Calculator API
+  version: 1.0.0
+  description: |
+    API HTTP de calculadora com as quatro operações aritméticas básicas:
+    adição, subtração, multiplicação e divisão.
+
+    Decisões congeladas por este contrato (ver README):
+
+    * Endpoint único de cálculo `POST /api/v1/calculate`; o campo `operation`
+      discrimina a operação a executar e os campos `left` e `right` transportam
+      os dois operandos numéricos.
+    * Transporte exclusivamente JSON (`application/json`, UTF-8). Qualquer outro
+      `Content-Type` resulta em `415` com `UNSUPPORTED_MEDIA_TYPE`.
+    * Operandos e resultados em dupla precisão IEEE 754 (binary64), sem
+      arredondamento nem formatação decimal imposta pelo serviço.
+    * Pedidos anónimos: não existe autenticação nem autorização nesta iteração e
+      nenhum cálculo é persistido ou auditado.
+    * Todos os erros usam o schema `ErrorResponse`, com um código estável em
+      `error.code`, uma mensagem segura em `error.message` (sem stack trace nem
+      detalhes internos) e, quando o erro é atribuível a um campo do pedido, o
+      nome desse campo em `error.field`.
+    * Códigos de erro documentados: `INVALID_REQUEST_BODY`, `VALIDATION_ERROR`,
+      `UNSUPPORTED_MEDIA_TYPE`, `DIVISION_BY_ZERO`, `METHOD_NOT_ALLOWED`,
+      `NOT_FOUND`, `OPERATION_NOT_IMPLEMENTED` e `INTERNAL_ERROR`.
+    * Paths desconhecidos respondem `404` com `NOT_FOUND`; métodos não suportados
+      num path existente respondem `405` com `METHOD_NOT_ALLOWED`.
+  license:
+    name: Proprietary
+
+servers:
+  - url: http://localhost:8080
+    description: Servidor local de desenvolvimento (php -S localhost:8080 -t public)
+
+tags:
+  - name: Health
+    description: Disponibilidade do serviço.
+  - name: Calculations
+    description: Operações aritméticas básicas.
+
+paths:
+  /health:
+    get:
+      tags:
+        - Health
+      operationId: getHealth
+      summary: Verifica se o serviço está operacional
+      description: >
+        Endpoint de saúde usado por sondas de disponibilidade e pelo CI.
+        Devolve `200` assim que o processo arranca e consegue responder.
+        Não depende de estado interno nem de dependências externas.
+      responses:
+        '200':
+          description: Serviço operacional.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+              example:
+                status: ok
+                service: calculator-api
+                version: 0.1.0
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/v1/calculate:
+    post:
+      tags:
+        - Calculations
+      operationId: calculate
+      summary: Executa uma das quatro operações aritméticas básicas
+      description: |
+        Executa a operação indicada em `operation` sobre os operandos `left` e
+        `right` e devolve o resultado em `result`.
+
+        Operações suportadas (`operation`):
+
+        | Valor      | Operação       | Exemplo (`left`, `right`) | Resultado |
+        |------------|----------------|---------------------------|-----------|
+        | `add`      | `left + right` | `2`, `3`                  | `5`       |
+        | `subtract` | `left - right` | `2`, `5`                  | `-3`      |
+        | `multiply` | `left * right` | `4`, `2.5`                | `10`      |
+        | `divide`   | `left / right` | `7`, `2`                  | `3.5`     |
+
+        Regras de erro:
+
+        * Corpo ausente, não-JSON ou que não seja um objeto JSON: `400`
+          `INVALID_REQUEST_BODY`.
+        * `operation` em falta/inválida, operando em falta, nulo, não numérico,
+          booleano, não finito ou campo desconhecido: `400` `VALIDATION_ERROR`,
+          com `error.field` a identificar o campo inválido.
+        * Divisão com divisor (`right`) igual a zero: `422` `DIVISION_BY_ZERO`.
+          Nunca é devolvido `Infinity`, `-Infinity` ou `NaN`.
+        * Falha interna inesperada: `500` `INTERNAL_ERROR` com mensagem genérica.
+
+        Estado da implementação: nesta iteração existe apenas o esqueleto do
+        serviço, pelo que um pedido válido devolve `501`
+        `OPERATION_NOT_IMPLEMENTED`. A resposta de sucesso (`200`) fica congelada
+        por este contrato e passa a ser devolvida quando a aritmética for
+        implementada.
+      requestBody:
+        required: true
+        description: Operação a executar e respetivos operandos.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CalculationRequest'
+            examples:
+              addition:
+                summary: Adição 2 + 3
+                value:
+                  operation: add
+                  left: 2
+                  right: 3
+              subtraction:
+                summary: Subtração 2 - 5 (resultado negativo é válido)
+                value:
+                  operation: subtract
+                  left: 2
+                  right: 5
+              multiplication:
+                summary: Multiplicação 4 * 2.5
+                value:
+                  operation: multiply
+                  left: 4
+                  right: 2.5
+              division:
+                summary: Divisão 7 / 2
+                value:
+                  operation: divide
+                  left: 7
+                  right: 2
+      responses:
+        '200':
+          description: Operação executada com sucesso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalculationResult'
+              examples:
+                addition:
+                  summary: 2 + 3
+                  value:
+                    operation: add
+                    result: 5
+                division:
+                  summary: 7 / 2
+                  value:
+                    operation: divide
+                    result: 3.5
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/DivisionByZero'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '501':
+          $ref: '#/components/responses/OperationNotImplemented'
+
+components:
+  schemas:
+    Operation:
+      type: string
+      description: |
+        Operação aritmética a executar. O valor é comparado de forma exata e
+        sensível a maiúsculas.
+      enum:
+        - add
+        - subtract
+        - multiply
+        - divide
+      example: add
+
+    CalculationRequest:
+      type: object
+      description: Pedido de cálculo com a operação e os dois operandos.
+      additionalProperties: false
+      required:
+        - operation
+        - left
+        - right
+      properties:
+        operation:
+          $ref: '#/components/schemas/Operation'
+        left:
+          type: number
+          format: double
+          description: |
+            Primeiro operando (aditivo em `add`, minuendo em `subtract`,
+            fator em `multiply`, dividendo em `divide`). Aceita inteiros e
+            decimais em dupla precisão IEEE 754 (binary64); strings numéricas,
+            booleanos, `null` e valores não finitos são rejeitados com
+            `VALIDATION_ERROR`.
+          example: 2
+        right:
+          type: number
+          format: double
+          description: |
+            Segundo operando (aditivo em `add`, subtraendo em `subtract`,
+            fator em `multiply`, divisor em `divide`). Deve ser diferente de
+            zero quando `operation` é `divide`.
+          example: 3
+      example:
+        operation: add
+        left: 2
+        right: 3
+
+    CalculationResult:
+      type: object
+      description: Resultado da operação aritmética.
+      additionalProperties: false
+      required:
+        - operation
+        - result
+      properties:
+        operation:
+          $ref: '#/components/schemas/Operation'
+        result:
+          type: number
+          format: double
+          description: |
+            Resultado numérico da operação em dupla precisão IEEE 754
+            (binary64). Resultados negativos são válidos.
+          example: 5
+
+    HealthResponse:
+      type: object
+      description: Estado de disponibilidade do serviço.
+      additionalProperties: false
+      required:
+        - status
+        - service
+        - version
+      properties:
+        status:
+          type: string
+          description: Indicador de serviço operacional.
+          enum:
+            - ok
+        service:
+          type: string
+          description: Nome lógico do serviço.
+          example: calculator-api
+        version:
+          type: string
+          description: Versão da API em execução.
+          example: 0.1.0
+
+    ErrorCode:
+      type: string
+      description: Código de erro estável, independente da mensagem apresentada.
+      enum:
+        - INVALID_REQUEST_BODY
+        - VALIDATION_ERROR
+        - UNSUPPORTED_MEDIA_TYPE
+        - DIVISION_BY_ZERO
+        - METHOD_NOT_ALLOWED
+        - NOT_FOUND
+        - OPERATION_NOT_IMPLEMENTED
+        - INTERNAL_ERROR
+
+    ErrorResponse:
+      type: object
+      description: |
+        Envelope único de erro. Nunca inclui stack traces, caminhos de ficheiros,
+        credenciais ou outros detalhes internos.
+      additionalProperties: false
+      required:
+        - error
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required:
+            - code
+            - message
+          properties:
+            code:
+              $ref: '#/components/schemas/ErrorCode'
+            message:
+              type: string
+              description: Mensagem legível e segura para consumo externo.
+              example: O campo 'right' é obrigatório.
+            field:
+              type: string
+              nullable: true
+              description: |
+                Nome do campo ou cabeçalho do pedido a que o erro é atribuível
+                (por exemplo `left`, `right`, `operation` ou `content-type`).
+                Omitido quando o erro não é atribuível a um campo específico.
+              example: right
+      example:
+        error:
+          code: VALIDATION_ERROR
+          message: O campo 'right' é obrigatório.
+          field: right
+
+  responses:
+    BadRequest:
+      description: |
+        Pedido inválido. `INVALID_REQUEST_BODY` quando o corpo está ausente, não
+        é JSON válido ou não é um objeto JSON; `VALIDATION_ERROR` quando um campo
+        está em falta, tem tipo inválido, valor fora do domínio ou não pertence
+        ao contrato (ver `error.field`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            missingOperand:
+              summary: Operando em falta
+              value:
+                error:
+                  code: VALIDATION_ERROR
+                  message: O campo 'right' é obrigatório.
+                  field: right
+            invalidType:
+              summary: Operando com tipo inválido
+              value:
+                error:
+                  code: VALIDATION_ERROR
+                  message: O campo 'left' deve ser um número.
+                  field: left
+            invalidBody:
+              summary: Corpo que não é um objeto JSON
+              value:
+                error:
+                  code: INVALID_REQUEST_BODY
+                  message: O corpo do pedido deve ser um objeto JSON.
+                  field: body
+
+    UnsupportedMediaType:
+      description: |
+        `UNSUPPORTED_MEDIA_TYPE` — o pedido não usa `Content-Type:
+        application/json`.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: UNSUPPORTED_MEDIA_TYPE
+              message: O pedido deve usar o Content-Type "application/json".
+              field: content-type
+
+    DivisionByZero:
+      description: |
+        `DIVISION_BY_ZERO` — o divisor (`right`) é zero. A API recusa a operação
+        e devolve o envelope de erro; nunca devolve `Infinity`, `-Infinity` ou
+        `NaN`.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: DIVISION_BY_ZERO
+              message: O divisor ('right') deve ser diferente de zero.
+              field: right
+
+    MethodNotAllowed:
+      description: |
+        `METHOD_NOT_ALLOWED` — método HTTP não suportado no path. A resposta
+        inclui o cabeçalho `Allow` com os métodos aceites.
+      headers:
+        Allow:
+          description: Métodos HTTP suportados no path.
+          schema:
+            type: string
+          example: POST
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: METHOD_NOT_ALLOWED
+              message: O método GET não é suportado em /api/v1/calculate.
+
+    InternalError:
+      description: |
+        `INTERNAL_ERROR` — falha interna não prevista. A mensagem é genérica e não
+        expõe detalhes internos.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: INTERNAL_ERROR
+              message: Ocorreu um erro interno inesperado.
+
+    OperationNotImplemented:
+      description: |
+        `OPERATION_NOT_IMPLEMENTED` — resposta transitória do esqueleto do
+        serviço. O pedido é válido e coerente com este contrato, mas a aritmética
+        ainda não está implementada nesta iteração; deixa de ser devolvida quando
+        as operações forem implementadas.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: OPERATION_NOT_IMPLEMENTED
+              message: A operação 'add' ainda não está implementada nesta versão da API.
