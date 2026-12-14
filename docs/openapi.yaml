@@ -1,0 +1,397 @@
+# Contrato OpenAPI da Calculator API.
+#
+# Este ficheiro é a fonte de verdade do contrato HTTP da API de calculadora
+# (POST /api/v1/calculate). Não descreve nem implementa lógica de cálculo:
+# define apenas o pedido, a resposta de sucesso, as respostas de erro e
+# exemplos, servindo de base às sub-tarefas seguintes (implementação e testes
+# de contrato).
+
+openapi: 3.0.3
+
+info:
+  title: Calculator API
+  version: "1.0.0"
+  description: |
+    API HTTP de calculadora com as operações aritméticas básicas: adição
+    (`addition`), subtração (`subtraction`), multiplicação (`multiplication`) e
+    divisão (`division`).
+
+    ## Modelo de chamada
+
+    O endpoint de negócio é `POST /api/v1/calculate`: recebe dois operandos
+    numéricos e o identificador da operação e devolve o resultado.
+
+    Usa-se `POST` porque o pedido transporta no corpo a descrição da operação a
+    executar (não existe um recurso endereçável por URL), ainda que o cálculo
+    não tenha efeitos laterais: **o endpoint é determinístico e idempotente** —
+    o mesmo pedido válido devolve sempre exatamente a mesma resposta e não há
+    estado partilhado entre pedidos.
+
+    ## Precisão numérica
+
+    Operandos e resultado são números JSON. Para preservar a precisão decimal
+    suportada pela API, o cálculo usa aritmética de vírgula flutuante IEEE-754
+    de dupla precisão (`double`, ~15–17 dígitos decimais significativos) e o
+    resultado é devolvido como número JSON, sem arredondamento intermédio a
+    inteiro. Consumidores que comparem resultados devem usar tolerância
+    (por exemplo, `abs(a - b) < 1e-9`).
+
+    Dízimas não representáveis exatamente em `double` (por exemplo `1/3`) são
+    devolvidas com a aproximação `double` correspondente; não há perda de
+    precisão adicional introduzida pela API.
+
+    ## Erros
+
+    Todas as respostas de erro usam o mesmo envelope JSON (`ErrorResponse`):
+    `code`, `message` e, quando aplicável, `field`.
+
+    | Situação                                                        | HTTP | `code`              | `field`                        |
+    | --------------------------------------------------------------- | ---- | ------------------- | ------------------------------ |
+    | JSON inválido, corpo mal formado ou campos desconhecidos        | 400  | `INVALID_REQUEST`   | campo ofensor, quando existe   |
+    | Operação fora de `addition`/`subtraction`/`multiplication`/`division` | 400 | `INVALID_OPERATION` | `operation`              |
+    | Operando ausente, `null` ou não numérico                        | 400  | `INVALID_OPERAND`   | `operand1` ou `operand2`       |
+    | Divisor igual a zero em `division`                              | 422  | `DIVISION_BY_ZERO`  | `operand2`                     |
+    | Falha inesperada do servidor                                    | 500  | `INTERNAL_ERROR`    | (ausente)                      |
+
+    A divisão por zero nunca devolve `5xx`: é um pedido sintaticamente válido que
+    viola uma regra de domínio, pelo que é reportado como `4xx` (422) com
+    `code: DIVISION_BY_ZERO` e uma `message` a identificar explicitamente a
+    divisão por zero. `message` é sempre seguro para apresentar ao consumidor e
+    nunca inclui stack traces, nomes de classes ou outros detalhes internos.
+
+    ## Autenticação
+
+    Não é exigida autenticação nesta versão (`security: []`).
+  contact:
+    name: Equipa Calculator
+
+servers:
+  - url: http://localhost:8080
+    description: Servidor local de desenvolvimento (`php -S localhost:8080 -t public`).
+  - url: https://calculator.example.com
+    description: Servidor de exemplo (substituir pelo ambiente real de cada consumidor).
+
+# Endpoint público sem autenticação nesta versão.
+security: []
+
+tags:
+  - name: Calculator
+    description: Operações aritméticas básicas sobre dois operandos.
+  - name: Health
+    description: Verificação de disponibilidade do serviço.
+
+paths:
+  /api/v1/calculate:
+    post:
+      tags: [Calculator]
+      operationId: calculate
+      summary: Calcula o resultado de uma operação aritmética entre dois operandos
+      description: |
+        Recebe dois operandos numéricos e o identificador da operação e devolve o
+        resultado:
+
+        - `addition` → `result = operand1 + operand2`
+        - `subtraction` → `result = operand1 - operand2` (a ordem é significativa:
+          `operand1` é o aditivo e `operand2` o subtrativo)
+        - `multiplication` → `result = operand1 * operand2`
+        - `division` → `result = operand1 / operand2` (`operand2 = 0` devolve
+          `422` com `code: DIVISION_BY_ZERO`)
+
+        A operação é determinística e idempotente: repetir exatamente o mesmo
+        pedido devolve sempre a mesma resposta.
+      requestBody:
+        required: true
+        description: Operação a executar e respetivos operandos.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CalculateRequest'
+            examples:
+              addition:
+                $ref: '#/components/examples/AdditionRequest'
+              subtraction:
+                $ref: '#/components/examples/SubtractionRequest'
+              multiplication:
+                $ref: '#/components/examples/MultiplicationRequest'
+              division:
+                $ref: '#/components/examples/DivisionRequest'
+      responses:
+        '200':
+          description: Cálculo efetuado com sucesso. O corpo contém o resultado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalculateResponse'
+              examples:
+                addition:
+                  $ref: '#/components/examples/AdditionResponse'
+                subtraction:
+                  $ref: '#/components/examples/SubtractionResponse'
+                multiplication:
+                  $ref: '#/components/examples/MultiplicationResponse'
+                division:
+                  $ref: '#/components/examples/DivisionResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/DivisionByZero'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /health:
+    get:
+      tags: [Health]
+      operationId: health
+      summary: Verifica se o serviço está disponível
+      description: |
+        Endpoint de *liveness*/prontidão. Não executa cálculos nem valida
+        operandos.
+      responses:
+        '200':
+          description: Serviço disponível.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+              examples:
+                ok:
+                  summary: Serviço operacional
+                  value:
+                    status: ok
+
+components:
+  schemas:
+    Operation:
+      type: string
+      description: |
+        Identificador da operação aritmética a executar. Qualquer valor fora do
+        enum devolve `400` com `code: INVALID_OPERATION`.
+      enum:
+        - addition
+        - subtraction
+        - multiplication
+        - division
+      example: addition
+
+    Operand:
+      type: number
+      format: double
+      nullable: false
+      description: |
+        Operando numérico em JSON. Não são aceites valores ausentes, `null`,
+        strings (mesmo que contenham dígitos), booleanos, objetos ou arrays:
+        todos esses casos devolvem `400` com `code: INVALID_OPERAND` e `field`
+        igual ao nome do campo inválido.
+      example: 12.5
+
+    CalculateRequest:
+      type: object
+      description: Pedido de cálculo: uma operação e dois operandos numéricos.
+      required:
+        - operation
+        - operand1
+        - operand2
+      additionalProperties: false
+      properties:
+        operation:
+          $ref: '#/components/schemas/Operation'
+        operand1:
+          $ref: '#/components/schemas/Operand'
+        operand2:
+          $ref: '#/components/schemas/Operand'
+
+    CalculateResponse:
+      type: object
+      description: Resposta de sucesso com o resultado do cálculo.
+      required:
+        - result
+      additionalProperties: false
+      properties:
+        result:
+          type: number
+          format: double
+          nullable: false
+          description: |
+            Resultado da operação, como número JSON (dupla precisão IEEE-754).
+            Arredondamentos intermédios não são aplicados.
+          example: 16.75
+
+    ErrorCode:
+      type: string
+      description: |
+        Código de erro estável e legível por máquina. Contratos de consumo devem
+        ramificar por `code`, não por `message`.
+      enum:
+        - INVALID_REQUEST
+        - INVALID_OPERATION
+        - INVALID_OPERAND
+        - DIVISION_BY_ZERO
+        - INTERNAL_ERROR
+      example: INVALID_OPERATION
+
+    ErrorResponse:
+      type: object
+      description: |
+        Envelope único de todas as respostas de erro. `code` e `message` são
+        sempre presentes; `field` só é enviado quando o erro é atribuível a um
+        campo concreto do pedido.
+      required:
+        - code
+        - message
+      additionalProperties: false
+      properties:
+        code:
+          $ref: '#/components/schemas/ErrorCode'
+        message:
+          type: string
+          description: |
+            Mensagem legível, segura para apresentar ao consumidor. Identifica o
+            problema (por exemplo, operação inválida ou divisão por zero) sem
+            expor detalhes internos.
+          example: Unsupported operation "modulo". Use one of addition, subtraction, multiplication, division.
+        field:
+          type: string
+          nullable: true
+          description: |
+            Nome do campo do pedido responsável pelo erro (`operation`,
+            `operand1` ou `operand2`). Ausente ou `null` quando o erro não é
+            atribuível a um campo específico (por exemplo `INTERNAL_ERROR`).
+          example: operation
+
+    HealthResponse:
+      type: object
+      required:
+        - status
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          enum: [ok]
+          example: ok
+
+  responses:
+    BadRequest:
+      description: |
+        Pedido inválido: JSON mal formado, campos obrigatórios ausentes, operandos
+        não numéricos, campos desconhecidos ou operação não suportada. O campo
+        `field` da resposta indica o campo responsável quando aplicável.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            invalidOperandType:
+              $ref: '#/components/examples/InvalidOperandTypeError'
+            missingOperand:
+              $ref: '#/components/examples/MissingOperandError'
+            invalidOperation:
+              $ref: '#/components/examples/InvalidOperationError'
+
+    DivisionByZero:
+      description: |
+        Regra de domínio violada: a operação `division` recebeu `operand2 = 0`.
+        Devolve sempre `422` (nunca `500`) com `code: DIVISION_BY_ZERO` e uma
+        mensagem que identifica explicitamente a divisão por zero.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            divisionByZero:
+              $ref: '#/components/examples/DivisionByZeroError'
+
+    InternalServerError:
+      description: |
+        Falha inesperada do servidor. Nunca é usado para erros de validação nem
+        para divisão por zero. A mensagem não expõe detalhes internos.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            internalError:
+              summary: Falha inesperada
+              value:
+                code: INTERNAL_ERROR
+                message: Unexpected internal error. Please retry later.
+
+  examples:
+    AdditionRequest:
+      summary: Adição de dois decimais
+      value:
+        operation: addition
+        operand1: 12.5
+        operand2: 4.25
+
+    AdditionResponse:
+      summary: Soma de 12.5 e 4.25
+      value:
+        result: 16.75
+
+    SubtractionRequest:
+      summary: Subtração (operand1 − operand2)
+      value:
+        operation: subtraction
+        operand1: 10.5
+        operand2: 3.25
+
+    SubtractionResponse:
+      summary: Diferença 10.5 − 3.25
+      value:
+        result: 7.25
+
+    MultiplicationRequest:
+      summary: Multiplicação de dois decimais
+      value:
+        operation: multiplication
+        operand1: 2.5
+        operand2: 4.2
+
+    MultiplicationResponse:
+      summary: Produto de 2.5 por 4.2
+      value:
+        result: 10.5
+
+    DivisionRequest:
+      summary: Divisão com resultado decimal (operand1 / operand2)
+      value:
+        operation: division
+        operand1: 9
+        operand2: 4
+
+    DivisionResponse:
+      summary: Quociente 9 / 4
+      value:
+        result: 2.25
+
+    InvalidOperandTypeError:
+      summary: Operando não numérico
+      description: '`operand1` recebido como string, logo 400 com `field: operand1`.'
+      value:
+        code: INVALID_OPERAND
+        message: 'Field "operand1" must be a number.'
+        field: operand1
+
+    MissingOperandError:
+      summary: Operando ausente
+      description: '`operand2` não foi enviado, logo 400 com `field: operand2`.'
+      value:
+        code: INVALID_OPERAND
+        message: 'Field "operand2" is required and must be a number.'
+        field: operand2
+
+    InvalidOperationError:
+      summary: Operação não suportada
+      description: '`modulo` não pertence ao enum de operações, logo 400 com `field: operation`.'
+      value:
+        code: INVALID_OPERATION
+        message: 'Unsupported operation "modulo". Use one of addition, subtraction, multiplication, division.'
+        field: operation
+
+    DivisionByZeroError:
+      summary: Divisor zero em `division`
+      description: '`operand2 = 0` devolve 422 com `code: DIVISION_BY_ZERO` e `field: operand2`.'
+      value:
+        code: DIVISION_BY_ZERO
+        message: 'Division by zero: "operand2" must not be 0 when operation is "division".'
+        field: operand2
