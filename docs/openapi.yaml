@@ -1,0 +1,1012 @@
+openapi: 3.0.3
+
+# =============================================================================
+# Calculator API — contrato OpenAPI 3.0.3 (v1)
+#
+# Este ficheiro é a ÚNICA fonte de verdade do contrato HTTP da API de
+# calculadora. Qualquer implementação (endpoints, validação, testes de
+# integração, testes de contrato) DEVE conformar-se com o que aqui está
+# definido; uma divergência entre a implementação e este documento é um bug.
+#
+# A versão legível por máquina do mesmo contrato é servida em
+# GET /api/v1/openapi.json (ver paths) e é o que os testes de contrato devem
+# consumir.
+# =============================================================================
+
+info:
+  title: Calculator API
+  version: 1.0.0
+  description: |
+    API HTTP de calculadora com as quatro operações aritméticas básicas:
+    adição, subtração, multiplicação e divisão.
+
+    ## 1. Decisão de contrato: operador por rota
+
+    O operador é identificado **pelo caminho** do pedido, não por um campo no
+    corpo. Existem quatro endpoints dedicados:
+
+    | Operação | Método e rota             | Operandos (`a`, `b`) |
+    | -------- | ------------------------- | -------------------- |
+    | add      | `POST /api/v1/calc/add`   | `a + b`              |
+    | sub      | `POST /api/v1/calc/sub`   | `a - b`              |
+    | mul      | `POST /api/v1/calc/mul`   | `a * b`              |
+    | div      | `POST /api/v1/calc/div`   | `a / b`              |
+
+    **Alternativa rejeitada:** rota única (`POST /api/v1/calculate`) com o
+    operador num campo `op` do corpo. Foi rejeitada porque impede códigos de
+    erro por operação, obriga a validar o operador em runtime e torna o
+    contrato menos explícito para clientes gerados. O campo `op` **não** faz
+    parte do contrato: um corpo que o inclua é rejeitado com
+    `400 UNKNOWN_FIELD` (ver §4).
+
+    Qualquer `POST /api/v1/calc/<segmento>` que não seja `add`, `sub`, `mul` ou
+    `div` é servido pelo fallback declarado em `/api/v1/calc/{operation}` e
+    responde `404 UNKNOWN_OPERATOR`, listando os operadores suportados em
+    `error.supportedOperators`. As rotas concretas têm precedência sobre o
+    template.
+
+    ## 2. Transporte
+
+    - Pedidos: `Content-Type: application/json` obrigatório (parâmetro
+      `charset` opcional). Outro tipo de media → `415
+      UNSUPPORTED_MEDIA_TYPE`. Corpo ausente, JSON malformado ou que não seja
+      um objeto → `400 INVALID_BODY`.
+    - Respostas: todas as respostas com corpo (sucesso e erro) usam
+      `Content-Type: application/json; charset=utf-8` e codificação UTF-8.
+    - Tamanho máximo do corpo: 8192 bytes (8 KiB). Acima disso → `413
+      PAYLOAD_TOO_LARGE`.
+    - As operações são puras e determinísticas: um `POST` repetido com o mesmo
+      corpo produz o mesmo resultado, pelo que o retry é seguro. Não é
+      necessária `Idempotency-Key`.
+    - v1 não exige autenticação nem autorização. Limites de taxa (rate limits)
+      não fazem parte deste contrato.
+
+    ## 3. Tipos numéricos e limites de representação
+
+    - `a` e `b` são **números JSON** (`integer` ou `number`), nunca strings
+      numéricas, booleanos, `null`, arrays ou objetos. `"2"` é inválido
+      (`400 INVALID_TYPE`), tal como `true` e `null`.
+    - Os números são interpretados e calculados em vírgula flutuante IEEE 754
+      de dupla precisão (`double`).
+    - Limites: `|x| <= 1000000000000000` (1e15). Um operando não nulo tem ainda
+      de satisfazer `|x| >= 0.000000001` (1e-9). Fora destes limites → `400
+      INVALID_VALUE`. `0` é um operando válido (exceto como divisor).
+    - Consequência dos limites: para todos os operandos aceites o resultado é
+      sempre finito, pelo que não existe código de erro para overflow.
+    - O resultado é devolvido sem arredondamento nem formatação: o cliente
+      recebe o valor IEEE 754 tal como calculado (ex.: `0.1 + 0.2` devolve
+      `0.30000000000000004`). Arredondar para apresentação é responsabilidade
+      do cliente.
+    - Os valores exatos estão em `x-api-limits`, que os testes de contrato podem
+      ler programaticamente.
+
+    ## 4. Formato de erro
+
+    Qualquer resposta de erro tem o corpo:
+
+    ```json
+    { "error": { "code": "...", "numericCode": 1002, "message": "...", "field": "b" } }
+    ```
+
+    - `code` — código textual estável (nunca muda dentro da v1).
+    - `numericCode` — código numérico estável, correspondência 1:1 com `code`
+      (tabela em `x-error-codes`).
+    - `message` — mensagem legível e segura, sem stack traces, caminhos de
+      ficheiros, SQL ou detalhes internos.
+    - `field` — **nome da chave do payload que originou o erro**. Está presente
+      sempre que o erro é atribuível a uma chave do payload, incluindo chaves
+      obrigatórias em falta (`a`, `b`) **e chaves não previstas/adicionais**
+      (ex.: `c`). É omitido (chave ausente, nunca `null`) apenas quando o erro
+      não é atribuível a uma chave do payload.
+    - `supportedOperators` — presente apenas em `UNKNOWN_OPERATOR` (o operador
+      vem do caminho, não do payload, logo não há `field`).
+
+    Regra de presença de `field` (normativa, também em `x-field-semantics`):
+
+    | `field` presente | `field` omitido |
+    | ---------------- | --------------- |
+    | `MISSING_FIELD`, `INVALID_TYPE`, `INVALID_VALUE`, `UNKNOWN_FIELD`, `DIVISION_BY_ZERO` | `INVALID_BODY`, `UNKNOWN_OPERATOR`, `METHOD_NOT_ALLOWED`, `UNSUPPORTED_MEDIA_TYPE`, `PAYLOAD_TOO_LARGE`, `INTERNAL_ERROR` |
+
+    ### Códigos estáveis
+
+    | `numericCode` | `code`                   | HTTP | Quando |
+    | ------------- | ------------------------ | ---- | ------ |
+    | 1001 | `INVALID_BODY`             | 400 | Corpo ausente, JSON malformado ou JSON que não é objeto. |
+    | 1002 | `MISSING_FIELD`            | 400 | `a` ou `b` ausente. |
+    | 1003 | `INVALID_TYPE`             | 400 | `a` ou `b` com tipo inválido (string, boolean, `null`, array, objeto). |
+    | 1004 | `INVALID_VALUE`            | 400 | `a` ou `b` fora dos limites de `x-api-limits`. |
+    | 1005 | `UNKNOWN_FIELD`            | 400 | Chave não prevista no payload (ex.: `c`, `op`). |
+    | 1006 | `DIVISION_BY_ZERO`         | 400 | Divisão por zero em `/api/v1/calc/div` (`b` igual a zero, incluindo `-0`). |
+    | 1007 | `UNKNOWN_OPERATOR`         | 404 | Operador (segmento de rota) não suportado. |
+    | 1008 | `METHOD_NOT_ALLOWED`       | 405 | Método HTTP não suportado numa rota declarada. |
+    | 1009 | `UNSUPPORTED_MEDIA_TYPE`   | 415 | `Content-Type` diferente de `application/json`. |
+    | 1010 | `PAYLOAD_TOO_LARGE`        | 413 | Corpo com mais de 8192 bytes. |
+    | 1500 | `INTERNAL_ERROR`           | 500 | Falha inesperada do servidor (sem detalhes internos). |
+
+    Os códigos de input inválido (`1001`–`1005`) e o de divisão por zero
+    (`1006`) são distintos e estáveis; o AC da task exige explicitamente um
+    código para input inválido e outro para divisão por zero.
+
+    ## 5. Versionamento e evolução
+
+    - O prefixo de versão (`/api/v1`) faz parte do contrato.
+    - Alterações compatíveis na v1: acrescentar endpoints novos, exemplos,
+      descrições e códigos de erro para situações novas.
+    - Alterações incompatíveis — renomear/remover campos, apertar validações
+      sobre payloads hoje válidos, mudar o significado de um `code` ou
+      `numericCode` — exigem `/api/v2` e um período de coexistência.
+    - `additionalProperties: false` nos esquemas de resposta significa que um
+      campo novo numa resposta é, por definição, uma alteração incompatível.
+
+    ## 6. Endpoints auxiliares
+
+    - `GET /api/v1/health` — disponibilidade e catálogo de operações (inclui o
+      caminho do contrato).
+    - `GET /api/v1/openapi.json` — este documento em JSON.
+  contact:
+    name: Equipa Calculator
+
+servers:
+  - url: http://localhost:8080
+    description: Servidor local de desenvolvimento (`php -S localhost:8080 -t public`).
+  - url: /
+    description: Mesma origem que serve a API.
+
+tags:
+  - name: calculo
+    description: Operações aritméticas básicas.
+  - name: sistema
+    description: Disponibilidade e contrato.
+
+paths:
+  /api/v1/health:
+    get:
+      tags: [sistema]
+      summary: Disponibilidade do serviço e catálogo de endpoints
+      description: |
+        Confirma que a API está disponível e devolve o catálogo de operações
+        documentado neste contrato, bem como o caminho do próprio contrato em
+        JSON. Não acede a dependências externas: se responder 200, a API está
+        pronta a servir pedidos de cálculo.
+      operationId: getHealth
+      responses:
+        '200':
+          description: Serviço disponível.
+          headers:
+            'Content-Type':
+              $ref: '#/components/headers/ContentType'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+              examples:
+                saudavel:
+                  $ref: '#/components/examples/HealthExample'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/v1/openapi.json:
+    get:
+      tags: [sistema]
+      summary: Contrato OpenAPI em JSON
+      description: |
+        Devolve este próprio contrato serializado em JSON. É o artefacto que os
+        testes de contrato das tasks seguintes devem consumir, em vez de
+        duplicar rotas ou códigos de erro. Alterações ao ficheiro
+        `docs/openapi.yaml` refletem-se aqui automaticamente.
+      operationId: getOpenApiDocument
+      responses:
+        '200':
+          description: Documento OpenAPI 3.0.3 que descreve esta API.
+          headers:
+            'Content-Type':
+              $ref: '#/components/headers/ContentType'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpenApiDocument'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/v1/calc/add:
+    post:
+      tags: [calculo]
+      summary: Adição de dois operandos
+      description: Devolve `a + b`.
+      operationId: calcAdd
+      requestBody:
+        $ref: '#/components/requestBodies/CalcRequest'
+      responses:
+        '200':
+          description: Resultado da adição.
+          headers:
+            'Content-Type':
+              $ref: '#/components/headers/ContentType'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalculationResult'
+              examples:
+                adicao:
+                  $ref: '#/components/examples/AddResultExample'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/v1/calc/sub:
+    post:
+      tags: [calculo]
+      summary: Subtração de dois operandos
+      description: Devolve `a - b`.
+      operationId: calcSub
+      requestBody:
+        $ref: '#/components/requestBodies/CalcRequest'
+      responses:
+        '200':
+          description: Resultado da subtração.
+          headers:
+            'Content-Type':
+              $ref: '#/components/headers/ContentType'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalculationResult'
+              examples:
+                subtracao:
+                  $ref: '#/components/examples/SubResultExample'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/v1/calc/mul:
+    post:
+      tags: [calculo]
+      summary: Multiplicação de dois operandos
+      description: Devolve `a * b`.
+      operationId: calcMul
+      requestBody:
+        $ref: '#/components/requestBodies/CalcRequest'
+      responses:
+        '200':
+          description: Resultado da multiplicação.
+          headers:
+            'Content-Type':
+              $ref: '#/components/headers/ContentType'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalculationResult'
+              examples:
+                multiplicacao:
+                  $ref: '#/components/examples/MulResultExample'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/v1/calc/div:
+    post:
+      tags: [calculo]
+      summary: Divisão de dois operandos
+      description: |
+        Devolve `a / b`.
+
+        Se `b` for zero (`0`, `0.0` ou `-0`) responde `400 DIVISION_BY_ZERO`
+        (numericCode 1006) com `error.field = "b"`, sem expor stack traces.
+      operationId: calcDiv
+      requestBody:
+        $ref: '#/components/requestBodies/CalcRequest'
+      responses:
+        '200':
+          description: Resultado da divisão.
+          headers:
+            'Content-Type':
+              $ref: '#/components/headers/ContentType'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalculationResult'
+              examples:
+                divisao:
+                  $ref: '#/components/examples/DivResultExample'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/v1/calc/{operation}:
+    post:
+      tags: [calculo]
+      summary: Fallback para operadores desconhecidos
+      description: |
+        Templates de rota concretos (`add`, `sub`, `mul`, `div`) têm precedência
+        sobre este template. Qualquer outro segmento cai aqui e recebe
+        `404 UNKNOWN_OPERATOR` (numericCode 1007) com a lista de operadores
+        suportados em `error.supportedOperators`.
+
+        O corpo do pedido é ignorado neste fallback (não é validado), porque o
+        erro é determinado apenas pelo segmento de rota.
+      operationId: calcUnknownOperation
+      parameters:
+        - $ref: '#/components/parameters/OperationPath'
+      responses:
+        '404':
+          description: Operador desconhecido.
+          headers:
+            'Content-Type':
+              $ref: '#/components/headers/ContentType'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                operadorDesconhecido:
+                  $ref: '#/components/examples/UnknownOperatorError'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+components:
+  parameters:
+    OperationPath:
+      name: operation
+      in: path
+      required: true
+      description: |
+        Segmento de operação recebido no caminho. Qualquer valor é aceite por
+        este fallback e resulta em `404 UNKNOWN_OPERATOR`.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 32
+      example: pow
+
+  headers:
+    ContentType:
+      description: |
+        Tipo de media e codificação de todas as respostas com corpo (sucesso e
+        erro).
+      required: true
+      schema:
+        type: string
+        enum:
+          - application/json; charset=utf-8
+      example: application/json; charset=utf-8
+
+    Allow:
+      description: Métodos HTTP admitidos no recurso pedido.
+      required: true
+      schema:
+        type: string
+        minLength: 1
+      example: POST
+
+  requestBodies:
+    CalcRequest:
+      description: |
+        Corpo do pedido de cálculo: dois operandos numéricos obrigatórios
+        (`a` e `b`). Chaves adicionais são rejeitadas com `400 UNKNOWN_FIELD`.
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CalculateRequest'
+          examples:
+            inteiros:
+              summary: Operandos inteiros
+              value:
+                a: 2
+                b: 3
+            decimais:
+              summary: Operandos decimais
+              value:
+                a: 10.5
+                b: 0.5
+
+  schemas:
+    Operand:
+      type: number
+      format: double
+      minimum: -1000000000000000
+      maximum: 1000000000000000
+      description: |
+        Operando numérico em vírgula flutuante IEEE 754 de dupla precisão.
+        Aceita inteiros e decimais JSON; rejeita strings numéricas, booleanos,
+        `null`, arrays e objetos (`400 INVALID_TYPE`). Limites: `|x| <= 1e15` e,
+        quando `x != 0`, `|x| >= 1e-9`; fora disso `400 INVALID_VALUE`.
+
+    Operation:
+      type: string
+      enum: [add, sub, mul, div]
+      description: |
+        Identificador do operador. Corresponde ao último segmento da rota do
+        pedido (`/api/v1/calc/<operation>`).
+
+    CalculateRequest:
+      type: object
+      additionalProperties: false
+      required: [a, b]
+      description: |
+        Pedido de cálculo. Apenas `a` e `b` são admitidos: qualquer outra chave
+        (incluindo `op`) é rejeitada com `400 UNKNOWN_FIELD` e `error.field`
+        igual ao nome da chave ofensora.
+      properties:
+        a:
+          $ref: '#/components/schemas/Operand'
+        b:
+          $ref: '#/components/schemas/Operand'
+
+    CalculationResult:
+      type: object
+      additionalProperties: false
+      required: [operation, a, b, result]
+      description: |
+        Resultado de uma operação. Repete `operation`, `a` e `b` para que a
+        resposta seja autoexplicativa e verificável por testes de contrato.
+      properties:
+        operation:
+          $ref: '#/components/schemas/Operation'
+        a:
+          $ref: '#/components/schemas/Operand'
+        b:
+          $ref: '#/components/schemas/Operand'
+        result:
+          type: number
+          format: double
+          description: |
+            Resultado em IEEE 754 de dupla precisão, sem arredondamento nem
+            formatação (ex.: `0.1 + 0.2` devolve `0.30000000000000004`).
+
+    ErrorDetail:
+      type: object
+      additionalProperties: false
+      required: [code, numericCode, message]
+      description: |
+        Detalhe do erro. `code` e `numericCode` são estáveis dentro da v1 e
+        correspondem-se 1:1 segundo `x-error-codes`.
+      properties:
+        code:
+          type: string
+          description: Código textual estável do erro.
+          enum:
+            - INVALID_BODY
+            - MISSING_FIELD
+            - INVALID_TYPE
+            - INVALID_VALUE
+            - UNKNOWN_FIELD
+            - DIVISION_BY_ZERO
+            - UNKNOWN_OPERATOR
+            - METHOD_NOT_ALLOWED
+            - UNSUPPORTED_MEDIA_TYPE
+            - PAYLOAD_TOO_LARGE
+            - INTERNAL_ERROR
+        numericCode:
+          type: integer
+          description: Código numérico estável correspondente a `code`.
+          enum:
+            - 1001
+            - 1002
+            - 1003
+            - 1004
+            - 1005
+            - 1006
+            - 1007
+            - 1008
+            - 1009
+            - 1010
+            - 1500
+        message:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: |
+            Mensagem legível em português, sem stack traces, caminhos de
+            ficheiros, credenciais ou qualquer detalhe interno.
+        field:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: '^[A-Za-z_][A-Za-z0-9_]*$'
+          description: |
+            Nome da chave do payload que originou o erro: inclui chaves
+            obrigatórias em falta (`a`, `b`) e chaves não previstas/adicionais
+            (ex.: `c`). Ausente (chave omitida, nunca `null`) quando o erro não
+            é atribuível a uma chave do payload — ver `x-field-semantics`.
+        supportedOperators:
+          type: array
+          description: |
+            Operadores suportados pela API. Presente apenas quando
+            `code = UNKNOWN_OPERATOR`.
+          minItems: 4
+          maxItems: 4
+          items:
+            $ref: '#/components/schemas/Operation'
+
+    Error:
+      type: object
+      additionalProperties: false
+      required: [error]
+      description: Envelope único de todas as respostas de erro.
+      properties:
+        error:
+          $ref: '#/components/schemas/ErrorDetail'
+
+    HealthOperation:
+      type: object
+      additionalProperties: false
+      required: [operation, method, path]
+      properties:
+        operation:
+          $ref: '#/components/schemas/Operation'
+        method:
+          type: string
+          enum: [POST]
+          description: Método HTTP da operação.
+        path:
+          type: string
+          minLength: 1
+          description: Caminho absoluto da operação.
+          example: /api/v1/calc/add
+
+    HealthResponse:
+      type: object
+      additionalProperties: false
+      required: [status, name, apiVersion, contract, operations]
+      description: |
+        Resposta do endpoint de saúde: estado do serviço, catálogo de operações
+        e caminho do contrato em JSON.
+      properties:
+        status:
+          type: string
+          enum: [ok]
+        name:
+          type: string
+          minLength: 1
+          example: calculator-api
+        apiVersion:
+          type: string
+          pattern: '^[0-9]+\.[0-9]+\.[0-9]+$'
+          description: Versão da API (igual a `info.version` do contrato).
+          example: 1.0.0
+        contract:
+          type: string
+          minLength: 1
+          description: Caminho do documento OpenAPI servido em JSON.
+          example: /api/v1/openapi.json
+        operations:
+          type: array
+          minItems: 4
+          maxItems: 4
+          items:
+            $ref: '#/components/schemas/HealthOperation'
+
+    OpenApiDocument:
+      type: object
+      additionalProperties: true
+      required: [openapi, info, paths]
+      description: |
+        Este próprio contrato (OpenAPI 3.0.3) serializado em JSON. Os campos
+        internos não são reproduzidos aqui para evitar duplicação; os testes de
+        contrato devem validá-lo como documento OpenAPI.
+      properties:
+        openapi:
+          type: string
+          enum: ['3.0.3']
+        info:
+          type: object
+          additionalProperties: true
+        paths:
+          type: object
+          additionalProperties: true
+        components:
+          type: object
+          additionalProperties: true
+
+  responses:
+    BadRequest:
+      description: |
+        Pedido inválido (400). `error.code` é um de: `INVALID_BODY` (1001),
+        `MISSING_FIELD` (1002), `INVALID_TYPE` (1003), `INVALID_VALUE` (1004),
+        `UNKNOWN_FIELD` (1005) ou `DIVISION_BY_ZERO` (1006). `error.field`
+        identifica a chave ofensora sempre que o erro lhe é atribuível.
+      headers:
+        'Content-Type':
+          $ref: '#/components/headers/ContentType'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            campoAusente:
+              $ref: '#/components/examples/MissingFieldError'
+            tipoInvalido:
+              $ref: '#/components/examples/InvalidTypeError'
+            valorForaDeLimites:
+              $ref: '#/components/examples/InvalidValueError'
+            campoDesconhecido:
+              $ref: '#/components/examples/UnknownFieldError'
+            corpoInvalido:
+              $ref: '#/components/examples/InvalidBodyError'
+            divisaoPorZero:
+              $ref: '#/components/examples/DivisionByZeroError'
+
+    MethodNotAllowed:
+      description: |
+        Método HTTP não suportado na rota (405). `error.code` é
+        `METHOD_NOT_ALLOWED` (1008); a resposta inclui o cabeçalho `Allow`.
+      headers:
+        'Content-Type':
+          $ref: '#/components/headers/ContentType'
+        Allow:
+          $ref: '#/components/headers/Allow'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            metodoNaoSuportado:
+              $ref: '#/components/examples/MethodNotAllowedError'
+
+    PayloadTooLarge:
+      description: |
+        Corpo do pedido com mais de 8192 bytes (413). `error.code` é
+        `PAYLOAD_TOO_LARGE` (1010).
+      headers:
+        'Content-Type':
+          $ref: '#/components/headers/ContentType'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            corpoDemasiadoGrande:
+              $ref: '#/components/examples/PayloadTooLargeError'
+
+    UnsupportedMediaType:
+      description: |
+        `Content-Type` diferente de `application/json` (415). `error.code` é
+        `UNSUPPORTED_MEDIA_TYPE` (1009).
+      headers:
+        'Content-Type':
+          $ref: '#/components/headers/ContentType'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            tipoDeMediaNaoSuportado:
+              $ref: '#/components/examples/UnsupportedMediaTypeError'
+
+    InternalError:
+      description: |
+        Falha inesperada do servidor (500). `error.code` é `INTERNAL_ERROR`
+        (1500); a mensagem nunca expõe stack traces nem detalhes internos.
+      headers:
+        'Content-Type':
+          $ref: '#/components/headers/ContentType'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            erroInterno:
+              $ref: '#/components/examples/InternalErrorExample'
+
+  examples:
+    AddResultExample:
+      summary: 2 + 3 = 5
+      value:
+        operation: add
+        a: 2
+        b: 3
+        result: 5
+
+    SubResultExample:
+      summary: 5 - 3 = 2
+      value:
+        operation: sub
+        a: 5
+        b: 3
+        result: 2
+
+    MulResultExample:
+      summary: 4 * 3 = 12
+      value:
+        operation: mul
+        a: 4
+        b: 3
+        result: 12
+
+    DivResultExample:
+      summary: 10 / 2 = 5
+      value:
+        operation: div
+        a: 10
+        b: 2
+        result: 5
+
+    HealthExample:
+      summary: Serviço disponível
+      value:
+        status: ok
+        name: calculator-api
+        apiVersion: 1.0.0
+        contract: /api/v1/openapi.json
+        operations:
+          - operation: add
+            method: POST
+            path: /api/v1/calc/add
+          - operation: sub
+            method: POST
+            path: /api/v1/calc/sub
+          - operation: mul
+            method: POST
+            path: /api/v1/calc/mul
+          - operation: div
+            method: POST
+            path: /api/v1/calc/div
+
+    InvalidBodyError:
+      summary: Corpo ausente ou JSON inválido
+      value:
+        error:
+          code: INVALID_BODY
+          numericCode: 1001
+          message: O corpo do pedido tem de ser um objeto JSON válido.
+
+    MissingFieldError:
+      summary: Campo obrigatório em falta
+      value:
+        error:
+          code: MISSING_FIELD
+          numericCode: 1002
+          message: O campo obrigatório 'b' não foi fornecido.
+          field: b
+
+    InvalidTypeError:
+      summary: Operando com tipo inválido
+      value:
+        error:
+          code: INVALID_TYPE
+          numericCode: 1003
+          message: O campo 'a' tem de ser um número JSON.
+          field: a
+
+    InvalidValueError:
+      summary: Operando fora dos limites
+      value:
+        error:
+          code: INVALID_VALUE
+          numericCode: 1004
+          message: O campo 'a' está fora dos limites numéricos aceites.
+          field: a
+
+    UnknownFieldError:
+      summary: Chave não prevista no payload
+      value:
+        error:
+          code: UNKNOWN_FIELD
+          numericCode: 1005
+          message: O campo 'c' não é suportado neste pedido.
+          field: c
+
+    DivisionByZeroError:
+      summary: Divisão por zero
+      value:
+        error:
+          code: DIVISION_BY_ZERO
+          numericCode: 1006
+          message: O divisor 'b' não pode ser zero.
+          field: b
+
+    UnknownOperatorError:
+      summary: Operador desconhecido
+      value:
+        error:
+          code: UNKNOWN_OPERATOR
+          numericCode: 1007
+          message: Operador 'pow' não é suportado.
+          supportedOperators: [add, sub, mul, div]
+
+    MethodNotAllowedError:
+      summary: Método não suportado
+      value:
+        error:
+          code: METHOD_NOT_ALLOWED
+          numericCode: 1008
+          message: A rota apenas aceita o método POST.
+
+    UnsupportedMediaTypeError:
+      summary: Content-Type não suportado
+      value:
+        error:
+          code: UNSUPPORTED_MEDIA_TYPE
+          numericCode: 1009
+          message: O Content-Type do pedido tem de ser application/json.
+
+    PayloadTooLargeError:
+      summary: Corpo demasiado grande
+      value:
+        error:
+          code: PAYLOAD_TOO_LARGE
+          numericCode: 1010
+          message: O corpo do pedido excede o limite de 8192 bytes.
+
+    InternalErrorExample:
+      summary: Erro interno inesperado
+      value:
+        error:
+          code: INTERNAL_ERROR
+          numericCode: 1500
+          message: Ocorreu um erro interno. Tente novamente mais tarde.
+
+# =============================================================================
+# Extensões de contrato legíveis por máquina (usadas pelos testes de contrato
+# das tasks seguintes; se a implementação divergir, é um bug).
+# =============================================================================
+
+x-error-codes:
+  - code: INVALID_BODY
+    numericCode: 1001
+    httpStatus: 400
+    fieldPresent: false
+    title: Corpo inválido
+    when: Corpo ausente, JSON malformado ou JSON que não é objeto.
+  - code: MISSING_FIELD
+    numericCode: 1002
+    httpStatus: 400
+    fieldPresent: true
+    title: Campo obrigatório em falta
+    when: '`a` ou `b` não está presente no objeto JSON.'
+  - code: INVALID_TYPE
+    numericCode: 1003
+    httpStatus: 400
+    fieldPresent: true
+    title: Tipo inválido
+    when: '`a` ou `b` não é um número JSON (string, boolean, null, array, objeto).'
+  - code: INVALID_VALUE
+    numericCode: 1004
+    httpStatus: 400
+    fieldPresent: true
+    title: Valor fora de limites
+    when: '`|x| > 1e15` ou `0 < |x| < 1e-9`.'
+  - code: UNKNOWN_FIELD
+    numericCode: 1005
+    httpStatus: 400
+    fieldPresent: true
+    title: Campo desconhecido
+    when: Chave não prevista no payload (ex.: `c`, `op`).
+  - code: DIVISION_BY_ZERO
+    numericCode: 1006
+    httpStatus: 400
+    fieldPresent: true
+    title: Divisão por zero
+    when: 'Divisão em `/api/v1/calc/div` com `b` igual a zero (incluindo `-0`).'
+  - code: UNKNOWN_OPERATOR
+    numericCode: 1007
+    httpStatus: 404
+    fieldPresent: false
+    title: Operador desconhecido
+    when: Segmento de rota em `/api/v1/calc/{operation}` fora de add, sub, mul, div.
+  - code: METHOD_NOT_ALLOWED
+    numericCode: 1008
+    httpStatus: 405
+    fieldPresent: false
+    title: Método não suportado
+    when: Método HTTP não declarado numa rota do contrato.
+  - code: UNSUPPORTED_MEDIA_TYPE
+    numericCode: 1009
+    httpStatus: 415
+    fieldPresent: false
+    title: Tipo de media não suportado
+    when: '`Content-Type` diferente de `application/json`.'
+  - code: PAYLOAD_TOO_LARGE
+    numericCode: 1010
+    httpStatus: 413
+    fieldPresent: false
+    title: Corpo demasiado grande
+    when: Corpo com mais de 8192 bytes.
+  - code: INTERNAL_ERROR
+    numericCode: 1500
+    httpStatus: 500
+    fieldPresent: false
+    title: Erro interno
+    when: Falha inesperada do servidor, sem detalhes internos.
+
+x-field-semantics:
+  description: |
+    Regra única e normativa para o campo `error.field`, aplicada de forma
+    idêntica em `info.description` §4, em `components/schemas/ErrorDetail` e em
+    todos os exemplos: `field` é o nome da chave do payload que originou o
+    erro — incluindo chaves não previstas/adicionais — e é omitido (chave
+    ausente, nunca `null`) quando o erro não é atribuível a uma chave do
+    payload.
+  fieldPresent:
+    - MISSING_FIELD
+    - INVALID_TYPE
+    - INVALID_VALUE
+    - UNKNOWN_FIELD
+    - DIVISION_BY_ZERO
+  fieldOmitted:
+    - INVALID_BODY
+    - UNKNOWN_OPERATOR
+    - METHOD_NOT_ALLOWED
+    - UNSUPPORTED_MEDIA_TYPE
+    - PAYLOAD_TOO_LARGE
+    - INTERNAL_ERROR
+  unknownKeyExample:
+    request:
+      a: 1
+      b: 2
+      c: 3
+    response:
+      error:
+        code: UNKNOWN_FIELD
+        numericCode: 1005
+        message: O campo 'c' não é suportado neste pedido.
+        field: c
+
+x-api-limits:
+  version: 1.0.0
+  contentTypes:
+    request: application/json
+    response: application/json; charset=utf-8
+  requestBodyMaxBytes: 8192
+  operands:
+    jsonTypes: [integer, number]
+    format: double
+    finiteOnly: true
+    absoluteMax: 1000000000000000
+    absoluteMinWhenNonZero: 0.000000001
+    rejectedTypes: [string, boolean, null, array, object]
+  result:
+    format: double
+    rounded: false
+  operators: [add, sub, mul, div]
+  semantics:
+    add: a + b
+    sub: a - b
+    mul: a * b
+    div: a / b
+  idempotent: true
+  requiresIdempotencyKey: false
+  authentication: none
+  rateLimit: none
+
+x-contract-source:
+  file: docs/openapi.yaml
+  servedAt: /api/v1/openapi.json
+  consumers:
+    - Endpoints de cálculo (`POST /api/v1/calc/{add,sub,mul,div}`)
+    - Testes de contrato das tasks seguintes
