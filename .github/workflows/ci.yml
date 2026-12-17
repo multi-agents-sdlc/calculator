@@ -1,0 +1,147 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main, qa, staging]
+  push:
+    branches: [main, qa, staging]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  php:
+    name: PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ["8.1", "8.2", "8.3"]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Configurar PHP e Composer
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mbstring, curl, json
+          tools: composer:v2
+          coverage: none
+
+      - name: Verificar ambiente PHP e Composer
+        run: |
+          set -euo pipefail
+          php --version
+          composer --version
+          for ext in json mbstring; do
+            if ! php -m | grep -qix "$ext"; then
+              echo "::error::Extensão PHP obrigatória ausente: $ext"
+              exit 1
+            fi
+          done
+          echo 'Ambiente PHP ${{ matrix.php }} e Composer validados.'
+
+      - name: Validar sintaxe PHP
+        run: |
+          set -euo pipefail
+          mapfile -t files < <(find . -type d -name vendor -prune -o -type f -name '*.php' -print | sort)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "::notice::Ainda não existem ficheiros .php no repositório; validação de sintaxe ignorada."
+            exit 0
+          fi
+          for file in "${files[@]}"; do
+            php -l "$file"
+          done
+          echo "Sintaxe validada em ${#files[@]} ficheiro(s) PHP."
+
+      - name: Sem composer.json (sem testes da aplicação)
+        if: hashFiles('composer.json') == ''
+        run: |
+          echo "APP_TESTS=none" >> "$GITHUB_ENV"
+          echo "::notice::O repositório ainda não tem composer.json, código-fonte nem testes da aplicação. Este job valida apenas o workflow e o ambiente PHP/Composer."
+
+      - name: Validar composer.json
+        if: hashFiles('composer.json') != ''
+        run: composer validate --no-interaction --no-check-publish
+
+      - name: Instalar dependências (com composer.lock)
+        if: hashFiles('composer.json') != '' && hashFiles('composer.lock') != ''
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Instalar dependências (sem composer.lock)
+        if: hashFiles('composer.json') != '' && hashFiles('composer.lock') == ''
+        run: |
+          echo "::warning::Não existe composer.lock; a instalar com 'composer update'."
+          composer update --no-interaction --no-progress --prefer-dist
+
+      - name: Executar testes
+        if: hashFiles('composer.json') != ''
+        run: |
+          set -euo pipefail
+          if php -r 'exit(isset(json_decode(file_get_contents("composer.json"), true)["scripts"]["test"]) ? 0 : 1);'; then
+            echo "A executar o script 'test' do composer.json."
+            composer run-script --no-interaction test
+          elif [ -x vendor/bin/phpunit ]; then
+            echo "A executar vendor/bin/phpunit."
+            vendor/bin/phpunit
+          elif [ -f vendor/bin/phpunit ]; then
+            echo "A executar php vendor/bin/phpunit."
+            php vendor/bin/phpunit
+          elif [ -x vendor/bin/pest ]; then
+            echo "A executar vendor/bin/pest."
+            vendor/bin/pest
+          elif [ -f vendor/bin/pest ]; then
+            echo "A executar php vendor/bin/pest."
+            php vendor/bin/pest
+          elif command -v phpunit >/dev/null 2>&1; then
+            echo "A executar phpunit do PATH."
+            phpunit
+          elif [ -f phpunit.xml ] || [ -f phpunit.xml.dist ] || [ -f pest.php ]; then
+            echo "::error::Existe configuração de testes mas nenhum runner (phpunit/pest) está disponível."
+            exit 1
+          else
+            echo "::warning::Existe composer.json mas ainda não existem testes da aplicação; nenhuma suite foi executada."
+            echo "APP_TESTS=none" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          echo "APP_TESTS=executed" >> "$GITHUB_ENV"
+
+      - name: Lint e análise estática
+        if: hashFiles('composer.json') != ''
+        run: |
+          set -euo pipefail
+          for script in lint analyse analyze stan cs; do
+            if php -r 'exit(isset(json_decode(file_get_contents("composer.json"), true)["scripts"][$argv[1]]) ? 0 : 1);' "$script"; then
+              echo "A executar o script '$script' do composer.json."
+              composer run-script --no-interaction "$script"
+            fi
+          done
+
+      - name: Resumo
+        if: always()
+        run: |
+          {
+            echo "### CI — PHP ${{ matrix.php }}"
+            echo
+            if [ -f composer.json ] || [ -f composer.lock ]; then
+              echo "- Manifest PHP presente: validacao do composer.json, instalacao de dependencias e execucao da suite configurada."
+            else
+              echo "- Sem composer.json/composer.lock: apenas o workflow e o ambiente PHP/Composer foram validados."
+              echo "- Ainda nao existem testes da aplicacao: nenhuma suite foi executada."
+            fi
+            if [ "${APP_TESTS:-}" = "executed" ]; then
+              echo "- Testes da aplicacao executados (qualquer falha falha o job)."
+            elif [ -f composer.json ]; then
+              echo "- composer.json presente mas sem testes/runner disponivel: nenhum teste da aplicacao foi executado."
+            fi
+            echo "- Versao de PHP em teste: ${{ matrix.php }}"
+          } >> "$GITHUB_STEP_SUMMARY"

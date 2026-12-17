@@ -50,9 +50,10 @@ Workflow: [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
      `vendor/bin/phpunit`, `vendor/bin/pest`, ou `phpunit` no `PATH`. Falhas de
      teste falham o job; não são ignoradas. Se existir configuração de testes
      (`phpunit.xml`, `phpunit.xml.dist` ou `pest.php`) mas nenhum runner
-     disponível, o job falha em vez de passar silenciosamente.
+     disponível, o job falha em vez de passar silenciosamente. Se não existirem
+     testes nem runner, o passo avisa e não afirma ter executado testes.
   5. **Lint/análise estática** corre apenas quando o `composer.json` define os
-     scripts `lint`, `analyse`, `stan` ou `cs`.
+     scripts `lint`, `analyse`, `analyze`, `stan` ou `cs`.
   6. **Resumo**: publica no *job summary* o que foi efetivamente comprovado,
      incluindo se já existem testes da aplicação ou apenas validação do workflow
      e do ambiente PHP.
