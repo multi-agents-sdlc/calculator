@@ -34,8 +34,9 @@ Workflow: [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
 - Dispara em `pull_request` para `main`, `qa` e `staging`, em `push` para as
   mesmas branches (`main` principal, `qa`, `staging`) e em `workflow_dispatch`
   (execução manual, útil para comprovar o CI enquanto não existe código).
-- Corre em `ubuntu-latest` com PHP 8.1, 8.2 e 8.3 (matriz), Composer 2, cache de
-  pacotes Composer e as extensões `mbstring`, `curl` e `json`.
+- Corre em `ubuntu-latest` com PHP 8.1, 8.2 e 8.3 (matriz), Composer 2 (cache de
+  pacotes do Composer gerido pela action `setup-php`) e as extensões `mbstring`,
+  `curl` e `json`.
 - Passos, por versão da matriz:
   1. **Verificar ambiente**: `php --version`, `composer --version` e presença das
      extensões `json` e `mbstring`.
@@ -58,4 +59,6 @@ Workflow: [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
      incluindo se já existem testes da aplicação ou apenas validação do workflow
      e do ambiente PHP.
 - Permissões mínimas (`contents: read`), credenciais não persistidas no checkout
-  e cancelamento de execuções antigas da mesma ref (`concurrency`).
+  e `concurrency` por workflow+ref: execuções antigas são canceladas apenas em
+  pull requests; em `push` para `main`, `qa` ou `staging` a execução vai sempre
+  até ao fim, para que esses branches fiquem sempre com um resultado completo.

@@ -12,7 +12,10 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Só cancelamos execuções substituídas em pull requests.
+  # Em push para main/qa/staging a execução vai sempre até ao fim, para que
+  # o estado do branch fique sempre com um resultado de CI completo.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   php:
