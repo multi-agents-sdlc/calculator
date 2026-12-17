@@ -34,18 +34,25 @@ Workflow: [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
 - Dispara em `pull_request` para `main`, `qa` e `staging`, em `push` para as
   mesmas branches (`main` principal, `qa`, `staging`) e em `workflow_dispatch`
   (execução manual, útil para comprovar o CI enquanto não existe código).
-- Corre em `ubuntu-latest` com PHP 8.1, 8.2 e 8.3 (matriz), Composer 2 (cache de
-  pacotes do Composer gerido pela action `setup-php`) e as extensões `mbstring`,
-  `curl` e `json`.
+- Corre em `ubuntu-latest` com PHP 8.1, 8.2 e 8.3 (matriz), Composer 2 e as
+  extensões `mbstring`, `curl` e `json`. Não existe cache de pacotes do Composer
+  no workflow (sem `composer.lock` não há chave estável para indexar a cache);
+  quando o lockfile passar a existir, pode ser adicionado `cache: composer` ao
+  passo `shivammathur/setup-php`.
 - Passos, por versão da matriz:
   1. **Verificar ambiente**: `php --version`, `composer --version` e presença das
      extensões `json` e `mbstring`.
-  2. **Validar sintaxe PHP** (`php -l`) em todos os ficheiros `.php` fora de
+  2. **Validar execução PHP** (*smoke test* do runtime): garante `PHP >= 8.1`,
+     executa um cálculo com decimais e verifica que `json_encode` produz exatamente
+     `{"result":3.75,"ok":true}`. É a validação funcional mínima do ambiente da
+     stack (serialização decimal determinística, base do contrato JSON da API) e
+     **não** são testes da aplicação.
+  3. **Validar sintaxe PHP** (`php -l`) em todos os ficheiros `.php` fora de
      `vendor/`; se ainda não existirem ficheiros PHP, o passo emite um aviso e
      passa (o ambiente PHP é sempre verificado).
-  3. **Sem `composer.json`**: o job valida o workflow e o ambiente PHP e assinala
+  4. **Sem `composer.json`**: o job valida o workflow e o ambiente PHP e assinala
      explicitamente que ainda não existem testes da aplicação.
-  4. **Com `composer.json`**: `composer validate`, instalação de dependências
+  5. **Com `composer.json`**: `composer validate`, instalação de dependências
      (`composer install` com `composer.lock`, ou `composer update` com aviso
      quando não há lockfile) e execução da suite — script `test` do Composer, ou
      `vendor/bin/phpunit`, `vendor/bin/pest`, ou `phpunit` no `PATH`. Falhas de
@@ -53,12 +60,22 @@ Workflow: [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
      (`phpunit.xml`, `phpunit.xml.dist` ou `pest.php`) mas nenhum runner
      disponível, o job falha em vez de passar silenciosamente. Se não existirem
      testes nem runner, o passo avisa e não afirma ter executado testes.
-  5. **Lint/análise estática** corre apenas quando o `composer.json` define os
+  6. **Lint/análise estática** corre apenas quando o `composer.json` define os
      scripts `lint`, `analyse`, `analyze`, `stan` ou `cs`.
-  6. **Resumo**: publica no *job summary* o que foi efetivamente comprovado,
+  7. **Resumo**: publica no *job summary* o que foi efetivamente comprovado,
      incluindo se já existem testes da aplicação ou apenas validação do workflow
      e do ambiente PHP.
 - Permissões mínimas (`contents: read`), credenciais não persistidas no checkout
   e `concurrency` por workflow+ref: execuções antigas são canceladas apenas em
   pull requests; em `push` para `main`, `qa` ou `staging` a execução vai sempre
   até ao fim, para que esses branches fiquem sempre com um resultado completo.
+
+### Estado atual da verificação
+
+- O repositório ainda não tem `composer.json`, código-fonte PHP nem testes da
+  aplicação.
+- O CI comprova hoje: triggers e sintaxe do workflow, disponibilidade de PHP
+  8.1/8.2/8.3 + Composer 2, extensões obrigatórias e execução real de código PHP
+  com serialização JSON determinística.
+- O CI **não** executa (porque não existem) testes da aplicação; tal não é
+  afirmado em nenhum passo nem no *job summary*.
