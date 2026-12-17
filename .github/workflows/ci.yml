@@ -43,7 +43,7 @@ jobs:
           php --version
           composer --version
           for ext in json mbstring; do
-            if ! php -m | grep -qix "$ext"; then
+            if ! php -r 'exit(extension_loaded($argv[1]) ? 0 : 1);' "$ext"; then
               echo "::error::Extensão PHP obrigatória ausente: $ext"
               exit 1
             fi
@@ -53,7 +53,7 @@ jobs:
       - name: Validar sintaxe PHP
         run: |
           set -euo pipefail
-          mapfile -t files < <(find . -type d -name vendor -prune -o -type f -name '*.php' -print | sort)
+          mapfile -t files < <(find . -type d \( -name vendor -o -name .git \) -prune -o -type f -name '*.php' -print | sort)
           if [ "${#files[@]}" -eq 0 ]; then
             echo "::notice::Ainda não existem ficheiros .php no repositório; validação de sintaxe ignorada."
             exit 0
