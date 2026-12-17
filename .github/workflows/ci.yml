@@ -53,6 +53,25 @@ jobs:
           done
           echo 'Ambiente PHP ${{ matrix.php }} e Composer validados.'
 
+      # Comprova que o runtime executa código e serializa decimais de forma
+      # determinística (base do contrato JSON da API). Não são testes da
+      # aplicação: são a validação funcional mínima do ambiente da stack.
+      - name: Validar execução PHP (smoke test do runtime)
+        run: |
+          set -euo pipefail
+          php -r '
+            if (PHP_VERSION_ID < 80100) {
+              fwrite(STDERR, "PHP >= 8.1 e obrigatorio, versao atual: " . PHP_VERSION . PHP_EOL);
+              exit(1);
+            }
+            $payload = json_encode(["result" => 1.5 + 2.25, "ok" => true]);
+            if ($payload !== "{\"result\":3.75,\"ok\":true}") {
+              fwrite(STDERR, "json_encode inesperado: " . $payload . PHP_EOL);
+              exit(1);
+            }
+            echo "Runtime PHP " . PHP_VERSION . " validado: " . $payload . PHP_EOL;
+          '
+
       - name: Validar sintaxe PHP
         run: |
           set -euo pipefail
@@ -135,6 +154,7 @@ jobs:
           {
             echo "### CI — PHP ${{ matrix.php }}"
             echo
+            echo "- Workflow e ambiente PHP/Composer validados (versoes, extensoes e execucao de codigo PHP)."
             if [ -f composer.json ] || [ -f composer.lock ]; then
               echo "- Manifest PHP presente: validacao do composer.json, instalacao de dependencias e execucao da suite configurada."
             else
