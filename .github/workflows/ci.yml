@@ -109,7 +109,13 @@ jobs:
         if: hashFiles('composer.json') != ''
         run: |
           set -euo pipefail
-          if php -r 'exit(isset(json_decode(file_get_contents("composer.json"), true)["scripts"]["test"]) ? 0 : 1);'; then
+          # Devolve 0 apenas se o composer.json declarar o script indicado.
+          # O JSON é lido para uma variável antes do isset() para não depender
+          # de isset() sobre o resultado de uma expressão.
+          composer_has_script() {
+            php -r '$config = json_decode(file_get_contents("composer.json"), true); exit(isset($config["scripts"][$argv[1]]) ? 0 : 1);' "$1"
+          }
+          if composer_has_script test; then
             echo "A executar o script 'test' do composer.json."
             composer run-script --no-interaction test
           elif [ -x vendor/bin/phpunit ]; then
@@ -142,7 +148,7 @@ jobs:
         run: |
           set -euo pipefail
           for script in lint analyse analyze stan cs; do
-            if php -r 'exit(isset(json_decode(file_get_contents("composer.json"), true)["scripts"][$argv[1]]) ? 0 : 1);' "$script"; then
+            if php -r '$config = json_decode(file_get_contents("composer.json"), true); exit(isset($config["scripts"][$argv[1]]) ? 0 : 1);' "$script"; then
               echo "A executar o script '$script' do composer.json."
               composer run-script --no-interaction "$script"
             fi
