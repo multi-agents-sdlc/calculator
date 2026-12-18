@@ -21,8 +21,13 @@ manifest, instalar as dependências e executar os testes.
 
 ```bash
 composer install
-php -S localhost:8080 -t public   # expõe GET /health e POST /api/v1/calculate
+php -S localhost:8080 -t public   # expõe POST /v1/calculate
 ```
+
+O endpoint de cálculo segue o contrato `POST /v1/calculate` com
+`Content-Type: application/json` (por exemplo,
+`{"operation":"add","a":2,"b":3}` → `200 {"result":5}`). Um endpoint de saúde
+adicional (`GET /health`) é opcional e não faz parte do contrato da User Story.
 
 O comando de arranque deve ser documentado no `composer.json` (ex.: script
 `start`) ou num README específico da aplicação.
