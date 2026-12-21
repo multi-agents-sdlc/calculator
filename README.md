@@ -2,6 +2,36 @@
 
 API HTTP de calculadora (adição, subtração, multiplicação e divisão) em **PHP**.
 
+## Contrato da API
+
+O contrato HTTP está definido em:
+
+- [`docs/openapi.yaml`](docs/openapi.yaml) — especificação OpenAPI 3.0.3 (fonte de
+  verdade de rotas, schemas e respostas).
+- [`docs/api-contract.md`](docs/api-contract.md) — contrato narrativo: regras de
+  validação, ordem de validação, mensagens de erro canónicas e exemplos `curl`.
+
+Resumo das rotas (todas `POST`, `Content-Type: application/json`):
+
+| Operação      | Rota            | Pedido               | Sucesso (200)     |
+|---------------|-----------------|----------------------|-------------------|
+| Adição        | `POST /api/add`      | `{ "a": 2, "b": 3 }`  | `{ "result": 5 }`  |
+| Subtração     | `POST /api/subtract` | `{ "a": 10, "b": 4 }` | `{ "result": 6 }`  |
+| Multiplicação | `POST /api/multiply` | `{ "a": 6, "b": 7 }`  | `{ "result": 42 }` |
+| Divisão       | `POST /api/divide`   | `{ "a": 8, "b": 2 }`  | `{ "result": 4 }`  |
+
+Erros usam sempre `{ "error": "<mensagem>" }`, com `Content-Type: application/json`:
+
+| Código | Quando |
+|--------|--------|
+| 200 | Operação calculada com sucesso. |
+| 400 | JSON malformado/corpo vazio, divisão por zero (`b` = 0) ou resultado não finito. |
+| 404 | Rota inexistente, operação não suportada ou método diferente de `POST`. |
+| 422 | Operando ausente, nulo ou não numérico; corpo em JSON válido que não é objeto. |
+
+O contrato **não** define implementação: o código PHP, o `composer.json` e a
+suite de testes são tarefas seguintes.
+
 ## Stack e versões
 
 - Runtime: **PHP 8.1+** (a User Story de origem exige PHP 8.1 ou superior).
@@ -13,7 +43,8 @@ API HTTP de calculadora (adição, subtração, multiplicação e divisão) em *
 > PHP ("API de calculadora em PHP"), pelo que o CI foi reescrito para essa stack;
 > o workflow Node.js era CI incompatível e foi substituído.
 
-O repositório ainda não contém `composer.json`, código-fonte nem suite de testes da
+O repositório contém apenas a documentação do contrato (`docs/`), o README e o
+CI: ainda não existem `composer.json`, código-fonte nem suite de testes da
 aplicação. Quando forem adicionados, o CI passa automaticamente a validar o
 manifest, instalar as dependências e executar os testes.
 
@@ -21,8 +52,13 @@ manifest, instalar as dependências e executar os testes.
 
 ```bash
 composer install
-php -S localhost:8080 -t public   # expõe GET /health e POST /api/v1/calculate
+php -S localhost:8080 -t public
 ```
+
+A aplicação deve expor as rotas definidas em [`docs/openapi.yaml`](docs/openapi.yaml)
+(`POST /api/add`, `POST /api/subtract`, `POST /api/multiply`, `POST /api/divide`).
+Qualquer outra rota — incluindo um eventual `GET /health`, que fica fora do
+âmbito do contrato — não faz parte deste contrato.
 
 O comando de arranque deve ser documentado no `composer.json` (ex.: script
 `start`) ou num README específico da aplicação.
@@ -72,8 +108,9 @@ Workflow: [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
 
 ### Estado atual da verificação
 
-- O repositório ainda não tem `composer.json`, código-fonte PHP nem testes da
-  aplicação.
+- O repositório tem o contrato da API documentado (`docs/openapi.yaml` e
+  `docs/api-contract.md`), mas ainda não tem `composer.json`, código-fonte PHP
+  nem testes da aplicação.
 - O CI comprova hoje: triggers e sintaxe do workflow, disponibilidade de PHP
   8.1/8.2/8.3 + Composer 2, extensões obrigatórias e execução real de código PHP
   com serialização JSON determinística.
