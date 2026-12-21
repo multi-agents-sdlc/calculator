@@ -13,20 +13,26 @@ error_reporting(E_ALL);
 $autoload = __DIR__ . '/../vendor/autoload.php';
 
 if (!is_file($autoload)) {
+    // Neste ramo o autoloader ainda nao foi carregado: nao podemos referenciar
+    // nenhuma classe PSR-4 (nem constantes de classes), pelo que o Content-Type
+    // e o corpo JSON sao escritos com literais. O contrato exige sempre JSON.
     http_response_code(500);
-    header('Content-Type: ' . Response::CONTENT_TYPE);
+    header('Content-Type: application/json');
     echo '{"error":{"code":"dependencies_missing","message":"Dependencias nao instaladas. Execute composer install."}}';
     exit;
 }
 
 require $autoload;
 
-$request = Request::fromGlobals();
-
 try {
+    $request = Request::fromGlobals();
     $response = Routes::kernel()->handle($request);
 } catch (\Throwable $exception) {
-    error_log('[calculator-api] Falha inesperada: ' . $exception->getMessage());
+    error_log(sprintf(
+        '[calculator-api] Falha inesperada: %s: %s',
+        $exception::class,
+        $exception->getMessage(),
+    ));
     $response = ApiError::response(500, 'internal_error', 'Erro interno do servidor.');
 }
 
