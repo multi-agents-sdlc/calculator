@@ -1,0 +1,368 @@
+openapi: 3.0.3
+
+info:
+  title: API de Calculadora
+  version: 1.0.0
+  description: |
+    Contrato HTTP da API de calculadora (adição, subtração, multiplicação e divisão
+    sobre dois operandos numéricos).
+
+    Este ficheiro é a especificação OpenAPI equivalente ao documento
+    `docs/api/contrato-api-calculadora.md`, que é a fonte de verdade em português.
+    Em caso de divergência, prevalece o documento de contrato.
+
+    Decisões assumidas (v1):
+    - PHP 8.1+; sem framework nem roteador externo (front controller + roteador mínimo).
+    - Rota única `POST /api/v1/calculate`; a operação é escolhida pelo campo `operation`.
+    - Operandos apenas no corpo JSON (`application/json`); query string é ignorada.
+    - Sem autenticação, sem estado, sem persistência.
+    - Aritmética decimal exata, 6 casas decimais, arredondamento meio-afastado-de-zero,
+      domínio de valor absoluto até 999999999.999999.
+
+servers:
+  - url: http://localhost:8080
+    description: Servidor de desenvolvimento (`php -S localhost:8080 -t public`)
+
+tags:
+  - name: calculo
+    description: Operações aritméticas sobre dois operandos numéricos.
+  - name: operacional
+    description: Estado do serviço.
+
+paths:
+  /api/v1/calculate:
+    post:
+      tags: [calculo]
+      operationId: calculate
+      summary: Executa uma operação aritmética sobre dois operandos
+      description: |
+        Executa `add`, `subtract`, `multiply` ou `divide` sobre os operandos `a` (primeiro)
+        e `b` (segundo). Operação pura: o mesmo pedido produz sempre a mesma resposta, sem
+        efeitos colaterais nem estado partilhado entre pedidos.
+
+        Precedência de validação (determinística, um único erro por resposta):
+        1. rota/método (404/405); 2. transporte e campos desconhecidos (400);
+        3. `operation` (422); 4. `a` (422); 5. `b` (422);
+        6. divisão por zero (422 `DIVISION_BY_ZERO`); 7. resultado fora do domínio
+        (422 `RESULT_OUT_OF_RANGE`); 8. cálculo (200).
+
+        Um método diferente de `POST` nesta rota devolve `405` com `Allow: POST`.
+      requestBody:
+        required: true
+        description: |
+          Objeto JSON com exatamente os campos `operation`, `a` e `b`. Campos desconhecidos,
+          campos em falta, valores `null` e tipos não numéricos são rejeitados.
+          `Content-Type: application/json` é obrigatório.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PedidoCalculo'
+            examples:
+              adicao:
+                summary: Adição
+                value: { operation: add, a: 1.5, b: 2.25 }
+              subtracao:
+                summary: Subtração (primeiro menos segundo)
+                value: { operation: subtract, a: 5, b: 8 }
+              multiplicacao:
+                summary: Multiplicação
+                value: { operation: multiply, a: 0.1, b: 0.2 }
+              divisao:
+                summary: Divisão
+                value: { operation: divide, a: 10, b: 4 }
+      responses:
+        '200':
+          description: Operação executada com sucesso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespostaCalculo'
+              examples:
+                adicao:
+                  summary: 1.5 + 2.25
+                  value: { result: 3.75 }
+                subtracao:
+                  summary: 5 - 8
+                  value: { result: -3 }
+                multiplicacao:
+                  summary: 0.1 * 0.2 (decimal exato)
+                  value: { result: 0.02 }
+                divisao_exata:
+                  summary: 10 / 4
+                  value: { result: 2.5 }
+                divisao_dizima:
+                  summary: 1 / 3 (arredondado a 6 casas, meio-afastado-de-zero)
+                  value: { result: 0.333333 }
+        '400':
+          description: |
+            `INVALID_REQUEST_BODY` — corpo ausente ou vazio, JSON malformado, corpo que não é
+            um objeto JSON, `Content-Type` diferente de `application/json`, campo desconhecido
+            (`error.field` com o nome do campo) ou corpo maior que 8192 bytes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespostaErro'
+              examples:
+                jsonMalformado:
+                  summary: JSON inválido (sem field)
+                  value:
+                    error:
+                      code: INVALID_REQUEST_BODY
+                      message: O corpo do pedido não é um JSON válido.
+                campoDesconhecido:
+                  summary: Campo desconhecido
+                  value:
+                    error:
+                      code: INVALID_REQUEST_BODY
+                      message: O campo 'c' não é suportado nesta operação.
+                      field: c
+        '405':
+          description: |
+            `METHOD_NOT_ALLOWED` — método HTTP não suportado na rota. A resposta inclui
+            obrigatoriamente o cabeçalho `Allow`.
+          headers:
+            Allow:
+              description: Métodos permitidos na rota.
+              schema:
+                type: string
+                example: POST
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespostaErro'
+              examples:
+                metodoNaoPermitido:
+                  value:
+                    error:
+                      code: METHOD_NOT_ALLOWED
+                      message: >-
+                        O método HTTP 'GET' não é permitido nesta rota. Métodos permitidos:
+                        POST.
+        '422':
+          description: |
+            Erro de conteúdo do pedido já descodificado. O código HTTP é sempre `422`, e o
+            `error.code` distingue os cenários:
+            - `VALIDATION_ERROR` — `operation` inválido/em falta (`field: operation`), ou
+              `a`/`b` em falta, `null`, não numéricos, não finitos, fora do domínio
+              (valor absoluto maior que 999999999.999999) ou com mais de 6 casas decimais
+              significativas (`field: a` ou `field: b`).
+            - `DIVISION_BY_ZERO` — `operation = divide` e `b = 0` (incluindo `0 ÷ 0`);
+              `field: b`. Nunca devolve `200` nem `500`.
+            - `RESULT_OUT_OF_RANGE` — operandos válidos, mas o resultado matemático excede
+              999999999.999999; sem `field` e sem qualquer resultado parcial.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespostaErro'
+              examples:
+                operandoEmFalta:
+                  summary: '`b` em falta'
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: O campo 'b' é obrigatório.
+                      field: b
+                operandoNaoNumerico:
+                  summary: '`a` não numérico'
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: O campo 'a' deve ser um número JSON.
+                      field: a
+                operacaoInvalida:
+                  summary: Operação desconhecida
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: >-
+                        O campo 'operation' deve ser um de: add, subtract, multiply, divide.
+                      field: operation
+                operandoForaDoDominio:
+                  summary: Operando fora do limite de grandeza
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: O campo 'a' está fora do intervalo permitido.
+                      field: a
+                divisaoPorZero:
+                  summary: Divisor zero
+                  value:
+                    error:
+                      code: DIVISION_BY_ZERO
+                      message: O campo 'b' (divisor) não pode ser zero.
+                      field: b
+                resultadoForaDoDominio:
+                  summary: Resultado fora do limite de grandeza
+                  value:
+                    error:
+                      code: RESULT_OUT_OF_RANGE
+                      message: O resultado excede o intervalo permitido.
+        '500':
+          description: |
+            `INTERNAL_ERROR` — erro interno inesperado. Mensagem genérica, sem stack trace,
+            caminhos de ficheiros, configuração ou credenciais, e sem `error.field`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespostaErro'
+              examples:
+                erroInterno:
+                  value:
+                    error:
+                      code: INTERNAL_ERROR
+                      message: Ocorreu um erro interno inesperado.
+
+  /health:
+    get:
+      tags: [operacional]
+      operationId: health
+      summary: Estado do serviço
+      description: |
+        Rota operacional, sem corpo de pedido, que não depende de estado partilhado nem de
+        dependências externas. Qualquer método diferente de `GET` devolve `405` com
+        `Allow: GET`.
+      responses:
+        '200':
+          description: Serviço disponível.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EstadoServico'
+              examples:
+                ok:
+                  value: { status: ok }
+        '405':
+          description: Método não suportado na rota (`METHOD_NOT_ALLOWED`), com `Allow: GET`.
+          headers:
+            Allow:
+              description: Métodos permitidos na rota.
+              schema:
+                type: string
+                example: GET
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespostaErro'
+        '500':
+          description: Erro interno inesperado (`INTERNAL_ERROR`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespostaErro'
+
+components:
+  schemas:
+    Operacao:
+      type: string
+      description: |
+        Operação aritmética a executar. Valores exatos, em minúsculas e sensíveis a
+        maiúsculas/minúsculas.
+      enum: [add, subtract, multiply, divide]
+
+    Operando:
+      type: number
+      description: |
+        Número JSON (inteiro ou decimal, sem aspas), finito, com valor absoluto menor ou
+        igual a 999999999.999999 e no máximo 6 casas decimais significativas (contadas após
+        remoção de zeros finais). Notação científica é aceite na entrada.
+        Strings numéricas, `null`, booleanos, arrays e objetos são rejeitados.
+      minimum: -999999999.999999
+      maximum: 999999999.999999
+      example: 1.5
+
+    PedidoCalculo:
+      type: object
+      description: |
+        Corpo do pedido de `POST /api/v1/calculate`. Campos adicionais são rejeitados
+        (`400 INVALID_REQUEST_BODY`).
+      additionalProperties: false
+      required: [operation, a, b]
+      properties:
+        operation:
+          $ref: '#/components/schemas/Operacao'
+        a:
+          description: |
+            Primeiro operando: parcela (add), minuendo (subtract), fator (multiply) ou
+            dividendo (divide).
+          allOf:
+            - $ref: '#/components/schemas/Operando'
+        b:
+          description: |
+            Segundo operando: parcela (add), subtraendo (subtract), fator (multiply) ou
+            divisor (divide). Igual a zero em `divide` produz `422 DIVISION_BY_ZERO`.
+          allOf:
+            - $ref: '#/components/schemas/Operando'
+      example: { operation: add, a: 1.5, b: 2.25 }
+
+    RespostaCalculo:
+      type: object
+      description: |
+        Resposta única de sucesso (HTTP 200), igual para todas as operações.
+        O campo `result` é serializado como número JSON decimal: sem aspas, sem zeros
+        decimais finais, sem notação científica, sem separadores de milhares, com no máximo
+        6 casas decimais, e com zero negativo normalizado para `0`.
+      additionalProperties: false
+      required: [result]
+      properties:
+        result:
+          type: number
+          description: Resultado da operação no domínio numérico do contrato.
+          example: 3.75
+
+    CodigoErro:
+      type: string
+      description: |
+        Código de erro estável. É o único campo de erro que os clientes podem usar em
+        lógica de decisão; novos códigos só podem ser adicionados de forma compatível.
+      enum:
+        - INVALID_REQUEST_BODY
+        - VALIDATION_ERROR
+        - DIVISION_BY_ZERO
+        - RESULT_OUT_OF_RANGE
+        - NOT_FOUND
+        - METHOD_NOT_ALLOWED
+        - INTERNAL_ERROR
+
+    DetalheErro:
+      type: object
+      description: Detalhe do erro, com formato idêntico em todas as rotas e códigos HTTP.
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code:
+          $ref: '#/components/schemas/CodigoErro'
+        message:
+          type: string
+          description: |
+            Mensagem legível em português (pt-PT). Texto livre e não estável: não deve ser
+            comparada por igualdade nem usada para decidir fluxos.
+          example: O campo 'b' (divisor) não pode ser zero.
+        field:
+          type: string
+          description: |
+            Nome do campo do pedido a que o erro é atribuível (`operation`, `a`, `b` ou o
+            nome de um campo desconhecido). Omitido quando o erro não é atribuível a um
+            campo concreto; nunca é enviado como `null`.
+          example: b
+
+    RespostaErro:
+      type: object
+      description: |
+        Formato único de erro (`4xx` e `5xx`). Nunca contém `result` nem resultados parciais,
+        e nunca expõe stack traces, caminhos de ficheiros ou detalhes de configuração.
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          $ref: '#/components/schemas/DetalheErro'
+
+    EstadoServico:
+      type: object
+      description: Resposta de `GET /health`.
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+          example: ok

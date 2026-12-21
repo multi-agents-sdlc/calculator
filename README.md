@@ -17,6 +17,32 @@ O repositório ainda não contém `composer.json`, código-fonte nem suite de te
 aplicação. Quando forem adicionados, o CI passa automaticamente a validar o
 manifest, instalar as dependências e executar os testes.
 
+## Contrato da API
+
+O contrato HTTP está publicado e congelado para implementação:
+
+- **[`docs/api/contrato-api-calculadora.md`](docs/api/contrato-api-calculadora.md)** —
+  fonte de verdade, em português, versão **1.0.0**.
+- [`docs/api/calculator.openapi.yaml`](docs/api/calculator.openapi.yaml) —
+  especificação OpenAPI 3.0.3 equivalente, para ferramentas.
+
+Resumo das decisões do contrato v1:
+
+| Tema | Decisão |
+| --- | --- |
+| Rotas | `POST /api/v1/calculate` (rota única; operação no campo `operation` = `add`, `subtract`, `multiply`, `divide`) e `GET /health`. |
+| Pedido | Corpo JSON obrigatório: `{"operation":"add","a":1.5,"b":2.25}`. Query string não é suportada. |
+| Sucesso | Sempre `200` com `{"result":3.75}` (número JSON, nunca string). |
+| Erro | Formato único: `{"error":{"code":"…","message":"…","field":"…"}}`, com `code` estável e `field` opcional. |
+| Códigos HTTP | `200` sucesso; `400 INVALID_REQUEST_BODY`; `422 VALIDATION_ERROR` / `DIVISION_BY_ZERO` / `RESULT_OUT_OF_RANGE`; `404 NOT_FOUND`; `405 METHOD_NOT_ALLOWED` (com `Allow`); `500 INTERNAL_ERROR` genérico. |
+| Divisão por zero | `422` com `error.code = "DIVISION_BY_ZERO"` e `error.field = "b"`; nunca `200`, nunca `500`. |
+| Números | Apenas números JSON; valor absoluto até `999999999.999999`; máximo 6 casas decimais; aritmética decimal exata com arredondamento meio-afastado-de-zero. |
+| Pressupostos | PHP 8.1+; sem framework nem roteador externo (front controller + roteador mínimo); operandos em corpo JSON. |
+
+As tarefas de implementação, testes e documentação devem consumir este contrato
+sem o alterar; qualquer alteração exige uma nova versão do documento (com
+`/api/v2` se for incompatível).
+
 ## Arranque local (quando a aplicação existir)
 
 ```bash
@@ -73,7 +99,8 @@ Workflow: [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
 ### Estado atual da verificação
 
 - O repositório ainda não tem `composer.json`, código-fonte PHP nem testes da
-  aplicação.
+  aplicação. O contrato HTTP (`docs/api/`) já está publicado e não é validado
+  pelo CI (não existe, ainda, validador de OpenAPI configurado).
 - O CI comprova hoje: triggers e sintaxe do workflow, disponibilidade de PHP
   8.1/8.2/8.3 + Composer 2, extensões obrigatórias e execução real de código PHP
   com serialização JSON determinística.
