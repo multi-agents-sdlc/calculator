@@ -1,0 +1,299 @@
+openapi: 3.0.3
+info:
+  title: Calculator API
+  version: 1.0.0
+  description: |
+    Contrato HTTP da API de calculadora com operações aritméticas básicas
+    (adição, subtração, multiplicação e divisão).
+
+    Este documento define apenas o **contrato** (rotas, payloads, códigos de
+    resposta e regras de validação). A implementação em PHP não faz parte deste
+    ficheiro; ver `docs/api-contract.md` para a versão narrativa do contrato e
+    para o racional das decisões.
+
+    ## Convenções gerais
+
+    - Todas as operações usam o método `POST` e o prefixo `/api/{operacao}`.
+    - Operações suportadas: `add`, `subtract`, `multiply`, `divide`.
+    - O corpo do pedido é um objeto JSON com os campos `a` e `b`, ambos
+      obrigatórios e ambos números JSON (inteiro ou decimal). Strings numéricas
+      (ex.: `"2"`), booleanos, `null`, arrays e objetos são rejeitados.
+    - **Todas** as respostas (sucesso e erro) têm `Content-Type: application/json`
+      e um corpo JSON válido.
+    - Sucesso: HTTP `200` com `{ "result": <number> }`.
+    - Erro: `{ "error": "<mensagem>" }`, sempre com um único campo `error`.
+    - Aritmética em ponto flutuante IEEE 754 (double). O resultado nunca é
+      arredondado pela API; os clientes devem formatar/arredondar conforme
+      necessário.
+    - Ordem de validação (determinística): rota/método (`404`) -> JSON
+      malformado (`400`) -> corpo não é objeto (`422`) -> campo `a` (`422`) ->
+      campo `b` (`422`) -> regra de domínio de divisão por zero (`400`).
+    - Campos desconhecidos no corpo do pedido são ignorados (compatibilidade
+      futura); não são erro.
+    - Qualquer rota inexistente, operação não suportada ou método diferente de
+      `POST` nestas rotas responde `404` (não existe `405` neste contrato).
+  license:
+    name: Proprietary
+servers:
+  - url: http://localhost:8080
+    description: Servidor de desenvolvimento local (`php -S localhost:8080 -t public`)
+tags:
+  - name: Calculator
+    description: Operações aritméticas básicas sobre dois operandos numéricos.
+paths:
+  /api/add:
+    post:
+      tags: [Calculator]
+      operationId: add
+      summary: Adição
+      description: Devolve o resultado de `a + b`.
+      requestBody:
+        $ref: '#/components/requestBodies/Operands'
+      responses:
+        '200':
+          description: Resultado da adição.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+              examples:
+                inteiros:
+                  summary: Operandos inteiros
+                  value: { result: 5 }
+                decimais:
+                  summary: Operandos decimais
+                  value: { result: 3.75 }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+  /api/subtract:
+    post:
+      tags: [Calculator]
+      operationId: subtract
+      summary: Subtração
+      description: Devolve o resultado de `a - b`.
+      requestBody:
+        $ref: '#/components/requestBodies/Operands'
+      responses:
+        '200':
+          description: Resultado da subtração.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+              examples:
+                inteiros:
+                  summary: Operandos inteiros
+                  value: { result: 6 }
+                negativo:
+                  summary: Resultado negativo
+                  value: { result: -3 }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+  /api/multiply:
+    post:
+      tags: [Calculator]
+      operationId: multiply
+      summary: Multiplicação
+      description: Devolve o resultado de `a * b`.
+      requestBody:
+        $ref: '#/components/requestBodies/Operands'
+      responses:
+        '200':
+          description: Resultado da multiplicação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+              examples:
+                inteiros:
+                  summary: Operandos inteiros
+                  value: { result: 42 }
+                decimal:
+                  summary: Operando decimal
+                  value: { result: 4.5 }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+  /api/divide:
+    post:
+      tags: [Calculator]
+      operationId: divide
+      summary: Divisão
+      description: |
+        Devolve o resultado de `a / b`.
+
+        Se `b` for `0` (ou `-0.0`), a resposta é HTTP `400` com
+        `{ "error": "Divisão por zero: o campo 'b' não pode ser 0." }`. O
+        servidor nunca deixa escapar uma exceção não tratada.
+      requestBody:
+        $ref: '#/components/requestBodies/Operands'
+      responses:
+        '200':
+          description: Resultado da divisão.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+              examples:
+                inteiros:
+                  summary: Divisão exata
+                  value: { result: 4 }
+                decimal:
+                  summary: Divisão não exata (ponto flutuante)
+                  value: { result: 0.5 }
+        '400':
+          description: |
+            JSON malformado, resultado não finito ou **divisão por zero**
+            (divisor `b` igual a `0`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                divisaoPorZero:
+                  summary: Divisor igual a zero
+                  value: { error: "Divisão por zero: o campo 'b' não pode ser 0." }
+                jsonMalformado:
+                  summary: Corpo não é JSON válido
+                  value: { error: 'Corpo do pedido inválido: JSON malformado.' }
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+components:
+  requestBodies:
+    Operands:
+      required: true
+      description: |
+        Objeto JSON com os dois operandos. `a` e `b` são obrigatórios e devem ser
+        números JSON (inteiro ou decimal); strings numéricas, booleanos, `null`,
+        arrays e objetos são rejeitados com HTTP `422`. Campos desconhecidos são
+        ignorados.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Operands'
+          examples:
+            inteiros:
+              summary: Operandos inteiros
+              value: { a: 2, b: 3 }
+            decimais:
+              summary: Operandos decimais
+              value: { a: 1.5, b: 2.25 }
+  schemas:
+    Operands:
+      type: object
+      description: Operandos de uma operação aritmética binária.
+      required:
+        - a
+        - b
+      additionalProperties: true
+      properties:
+        a:
+          type: number
+          description: |
+            Primeiro operando (o dividendo, em `/api/divide`). Número JSON
+            finito, inteiro ou decimal. `null`, strings (incluindo strings
+            numéricas), booleanos, arrays e objetos são inválidos.
+          example: 7.5
+        b:
+          type: number
+          description: |
+            Segundo operando (o divisor, em `/api/divide`). Número JSON finito,
+            inteiro ou decimal. `null`, strings (incluindo strings numéricas),
+            booleanos, arrays e objetos são inválidos.
+          example: 2.5
+    Result:
+      type: object
+      description: Envelope de sucesso com o resultado da operação.
+      required:
+        - result
+      additionalProperties: false
+      properties:
+        result:
+          type: number
+          description: |
+            Resultado da operação, calculado em ponto flutuante (double IEEE
+            754) e devolvido como número JSON. Nunca é devolvido como string nem
+            arredondado pela API.
+          example: 5
+    Error:
+      type: object
+      description: |
+        Envelope de erro. Contém sempre um único campo `error` com uma mensagem
+        legível em português (UTF-8). Os clientes devem decidir com base no
+        código de status HTTP e não no texto da mensagem.
+      required:
+        - error
+      additionalProperties: false
+      properties:
+        error:
+          type: string
+          description: Mensagem de erro legível, sem detalhes internos nem stack traces.
+          example: "Campo 'b' deve ser um número (inteiro ou decimal)."
+  responses:
+    BadRequest:
+      description: |
+        Pedido malformado: corpo vazio ou JSON inválido (`400`), ou resultado
+        não finito (overflow de double, `400`). A divisão por zero em
+        `/api/divide` usa também `400` — ver a resposta `400` dessa operação.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            jsonMalformado:
+              summary: JSON malformado
+              value: { error: 'Corpo do pedido inválido: JSON malformado.' }
+            corpoVazio:
+              summary: Corpo vazio
+              value: { error: 'Corpo do pedido inválido: JSON malformado.' }
+            overflow:
+              summary: Resultado não finito
+              value: { error: 'Resultado fora do intervalo numérico suportado.' }
+    NotFound:
+      description: |
+        Rota inexistente, operação não suportada ou método diferente de `POST`
+        numa rota de operação. Devolve sempre `{ "error": "..." }`; não existe
+        `405` neste contrato.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            operacaoNaoSuportada:
+              summary: Operação não suportada
+              value: { error: 'Endpoint não encontrado: POST /api/mod.' }
+            rotaInexistente:
+              summary: Rota inexistente
+              value: { error: 'Endpoint não encontrado: GET /api/v1/calculate.' }
+    UnprocessableEntity:
+      description: |
+        Payload sintaticamente válido mas com conteúdo inválido: `a` ou `b`
+        ausente, `null` ou não numérico, ou corpo em JSON válido que não é um
+        objeto. A mensagem identifica o campo inválido.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            campoAusente:
+              summary: Campo obrigatório ausente
+              value: { error: "Campo 'a' é obrigatório." }
+            campoNaoNumerico:
+              summary: Campo não numérico ou nulo
+              value: { error: "Campo 'a' deve ser um número (inteiro ou decimal)." }
+            corpoNaoObjeto:
+              summary: JSON válido mas não é objeto
+              value: { error: "O corpo do pedido deve ser um objeto JSON com os campos 'a' e 'b'." }
