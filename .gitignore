@@ -1,0 +1,15 @@
+# Dependencias instaladas pelo Composer
+/vendor/
+
+# Artefactos de execucao de testes e ferramentas
+/.phpunit.cache/
+/.phpunit.result.cache
+composer.phar
+
+# Configuracao local e segredos (nunca versionar)
+/.env
+/.env.*
+!.env.example
+*.pem
+*.key
+*.log

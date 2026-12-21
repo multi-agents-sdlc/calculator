@@ -1,0 +1,31 @@
+{
+    "name": "calculator/api",
+    "description": "API HTTP de calculadora com as quatro operacoes aritmeticas basicas",
+    "type": "project",
+    "license": "proprietary",
+    "keywords": ["api", "calculator", "php"],
+    "require": {
+        "php": ">=8.1",
+        "ext-json": "*"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^10.5"
+    },
+    "autoload": {
+        "psr-4": {
+            "App\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "start": "php -S localhost:8080 -t public public/index.php",
+        "test": "phpunit"
+    },
+    "config": {
+        "sort-packages": true
+    }
+}

@@ -1,0 +1,362 @@
+openapi: 3.0.3
+info:
+  title: Calculator API
+  version: 1.0.0
+  description: |
+    API HTTP de calculadora com as quatro operações aritméticas básicas
+    (adição, subtração, multiplicação e divisão).
+
+    ## Convenções do contrato
+
+    - Todos os pedidos e respostas usam `Content-Type: application/json`.
+    - Sucesso: `200` com corpo `{"result": <number>}`.
+    - Erro: qualquer resposta de erro usa o envelope
+      `{"error": {"code": <string>, "message": <string>}}`, com `Content-Type`
+      `application/json` e sem detalhes internos (stack traces, caminhos de
+      ficheiros, credenciais).
+    - `a` e `b` são obrigatórios, do tipo JSON `number` e finitos. Valores `null`,
+      booleanos, strings (mesmo numéricas, ex.: `"2"`) e objetos são rejeitados
+      com `VALIDATION_ERROR`.
+    - O cálculo é efetuado com o tipo `float` do PHP (IEEE-754, 64 bits) e o
+      resultado é devolvido como **número JSON**, sem arredondamento adicional.
+      Ver `docs/decisions/0001-json-number-float-precision.md`.
+    - Nesta iteração não existe autenticação nem rate limiting.
+
+    ## Códigos de erro
+
+    | HTTP | code                 | Quando                                                                                     |
+    | ---- | -------------------- | ------------------------------------------------------------------------------------------ |
+    | 400  | `INVALID_PAYLOAD`    | Corpo ausente, JSON inválido ou `Content-Type` diferente de `application/json`.             |
+    | 400  | `VALIDATION_ERROR`   | JSON válido mas `a` e/ou `b` em falta, `null` ou não numéricos; a `message` indica o campo. |
+    | 400  | `DIVISION_BY_ZERO`   | `POST /api/divide` com `b` igual a `0`.                                                     |
+    | 404  | `NOT_FOUND`          | Rota inexistente (ex.: `POST /api/pow`).                                                    |
+    | 405  | `METHOD_NOT_ALLOWED` | Rota existente com método HTTP não suportado (a resposta inclui o header `Allow`).          |
+    | 500  | `INTERNAL_ERROR`     | Falha inesperada do servidor.                                                               |
+servers:
+  - url: http://localhost:8080
+    description: Servidor de desenvolvimento local (`composer start`).
+tags:
+  - name: operations
+    description: Operações aritméticas básicas.
+  - name: health
+    description: Disponibilidade do serviço.
+paths:
+  /api/health:
+    get:
+      tags: [health]
+      operationId: getHealth
+      summary: Verifica a disponibilidade do serviço
+      responses:
+        '200':
+          description: Serviço disponível.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+              example:
+                status: ok
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/add:
+    post:
+      tags: [operations]
+      operationId: add
+      summary: Adição de dois números
+      description: Devolve `a + b` com precisão `float` do PHP.
+      requestBody:
+        $ref: '#/components/requestBodies/Operands'
+      responses:
+        '200':
+          description: Resultado da adição.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationResult'
+              examples:
+                integers:
+                  summary: '2 + 3'
+                  value:
+                    result: 5
+                decimals:
+                  summary: '1.5 + 2.25'
+                  value:
+                    result: 3.75
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/subtract:
+    post:
+      tags: [operations]
+      operationId: subtract
+      summary: Subtração de dois números
+      description: Devolve `a - b` com precisão `float` do PHP.
+      requestBody:
+        $ref: '#/components/requestBodies/Operands'
+      responses:
+        '200':
+          description: Resultado da subtração.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationResult'
+              examples:
+                integers:
+                  summary: '10 - 4'
+                  value:
+                    result: 6
+                negativeResult:
+                  summary: '4 - 10'
+                  value:
+                    result: -6
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/multiply:
+    post:
+      tags: [operations]
+      operationId: multiply
+      summary: Multiplicação de dois números
+      description: Devolve `a * b` com precisão `float` do PHP.
+      requestBody:
+        $ref: '#/components/requestBodies/Operands'
+      responses:
+        '200':
+          description: Resultado da multiplicação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationResult'
+              examples:
+                decimalFactor:
+                  summary: '3 * -2.5'
+                  value:
+                    result: -7.5
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/divide:
+    post:
+      tags: [operations]
+      operationId: divide
+      summary: Divisão de dois números
+      description: |
+        Devolve `a / b` com precisão `float` do PHP. O resultado é sempre um
+        número JSON (`float`); `b` igual a `0` é rejeitado com `DIVISION_BY_ZERO`
+        e a resposta de erro não inclui o campo `result`.
+      requestBody:
+        $ref: '#/components/requestBodies/Operands'
+      responses:
+        '200':
+          description: Resultado da divisão.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationResult'
+              examples:
+                exactDecimal:
+                  summary: '10 / 4'
+                  value:
+                    result: 2.5
+                repeatingDecimal:
+                  summary: '1 / 3'
+                  value:
+                    result: 0.3333333333333333
+        '400':
+          description: |
+            Corpo inválido (`INVALID_PAYLOAD`), operandos inválidos
+            (`VALIDATION_ERROR`) ou divisor zero (`DIVISION_BY_ZERO`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+              examples:
+                divisionByZero:
+                  summary: '10 / 0'
+                  value:
+                    error:
+                      code: DIVISION_BY_ZERO
+                      message: O divisor (b) não pode ser zero.
+                missingField:
+                  summary: Campo obrigatório em falta
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: 'Campo obrigatório em falta: b.'
+                invalidPayload:
+                  summary: Corpo não-JSON ou Content-Type inválido
+                  value:
+                    error:
+                      code: INVALID_PAYLOAD
+                      message: O corpo do pedido tem de ser JSON válido com Content-Type application/json.
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '500':
+          $ref: '#/components/responses/InternalError'
+components:
+  requestBodies:
+    Operands:
+      description: Operandos da operação. Ambos os campos são obrigatórios.
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Operands'
+          examples:
+            integers:
+              summary: Inteiros
+              value:
+                a: 2
+                b: 3
+            signedDecimals:
+              summary: Decimais com sinal
+              value:
+                a: 3
+                b: -2.5
+  responses:
+    BadRequest:
+      description: |
+        Pedido inválido. `INVALID_PAYLOAD` quando o corpo não é JSON válido ou o
+        `Content-Type` não é `application/json`; `VALIDATION_ERROR` quando `a`
+        ou `b` está em falta, é `null` ou não numérico (a `message` identifica o
+        campo em causa). O campo `result` nunca é devolvido.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          examples:
+            invalidPayload:
+              summary: Corpo não-JSON ou Content-Type inválido
+              value:
+                error:
+                  code: INVALID_PAYLOAD
+                  message: O corpo do pedido tem de ser JSON válido com Content-Type application/json.
+            missingField:
+              summary: Campo obrigatório em falta
+              value:
+                error:
+                  code: VALIDATION_ERROR
+                  message: 'Campo obrigatório em falta: b.'
+            nonNumeric:
+              summary: Operando em texto não numérico ou null
+              value:
+                error:
+                  code: VALIDATION_ERROR
+                  message: 'O campo a tem de ser um número.'
+    MethodNotAllowed:
+      description: O caminho existe mas não suporta o método HTTP usado.
+      headers:
+        Allow:
+          description: Métodos suportados para este caminho.
+          schema:
+            type: string
+            example: POST
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          example:
+            error:
+              code: METHOD_NOT_ALLOWED
+              message: Método não permitido para esta rota.
+    NotFound:
+      description: Rota não registada (ex.: `POST /api/pow`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          example:
+            error:
+              code: NOT_FOUND
+              message: Rota não encontrada.
+    InternalError:
+      description: Falha inesperada do servidor, sem detalhes internos.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          example:
+            error:
+              code: INTERNAL_ERROR
+              message: Erro interno do servidor.
+  schemas:
+    Operands:
+      type: object
+      description: |
+        Operandos da operação aritmética. `a` e `b` são obrigatórios e têm de ser
+        números JSON (inteiros ou decimais, positivos ou negativos). Strings,
+        `null` e booleanos são rejeitados com `VALIDATION_ERROR`.
+      required:
+        - a
+        - b
+      properties:
+        a:
+          type: number
+          description: Primeiro operando.
+          example: 10
+        b:
+          type: number
+          description: Segundo operando (divisor em `POST /api/divide`).
+          example: 4
+    OperationResult:
+      type: object
+      description: |
+        Resultado da operação. `result` é sempre um número JSON (`type: number`) e
+        nunca uma string. A precisão segue o tipo `float` do PHP (IEEE-754, 64
+        bits), sem arredondamento adicional.
+      required:
+        - result
+      properties:
+        result:
+          type: number
+          description: Resultado do cálculo como número JSON.
+          example: 2.5
+    ErrorEnvelope:
+      type: object
+      description: Envelope de erro padronizado para todas as respostas de erro.
+      required:
+        - error
+      properties:
+        error:
+          $ref: '#/components/schemas/Error'
+    Error:
+      type: object
+      description: Detalhe do erro, estável e seguro para expor ao cliente.
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+          description: Código de erro estável, legível por máquina.
+          enum:
+            - INVALID_PAYLOAD
+            - VALIDATION_ERROR
+            - DIVISION_BY_ZERO
+            - NOT_FOUND
+            - METHOD_NOT_ALLOWED
+            - INTERNAL_ERROR
+        message:
+          type: string
+          description: Mensagem legível por humanos, sem detalhes internos.
+          example: 'Campo obrigatório em falta: b.'
+    HealthResponse:
+      type: object
+      description: Estado de disponibilidade do serviço.
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum:
+            - ok
