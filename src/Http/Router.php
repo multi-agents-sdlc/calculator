@@ -20,9 +20,7 @@ final class Router
 
     public function add(string $method, string $path, RequestHandler $handler): void
     {
-        $normalizedPath = '/' . trim($path, '/');
-
-        $this->routes[strtoupper(trim($method))][$normalizedPath === '/' ? '/' : $normalizedPath] = $handler;
+        $this->routes[strtoupper(trim($method))]['/' . trim($path, '/')] = $handler;
     }
 
     public function dispatch(Request $request): Response
@@ -30,11 +28,9 @@ final class Router
         $handler = $this->routes[$request->method()][$request->path()] ?? null;
 
         if ($handler === null) {
-            return ApiError::response(
-                404,
-                'route_not_found',
-                sprintf('Rota nao encontrada: %s %s.', $request->method(), $request->path()),
-            );
+            // Mensagem generica: o metodo/caminho recebidos sao input nao
+            // confiavel e nao sao refletidos no corpo da resposta.
+            return ApiError::response(404, 'route_not_found', 'Rota nao encontrada.');
         }
 
         return $handler->handle($request);
